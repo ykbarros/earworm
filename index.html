@@ -314,16 +314,58 @@
   #ytbox.on .cover{display:flex}
   #ytbox .cover span{font-size:46px}
 </style>
+<style>
+  /* language switch + Korean typography */
+  .kblang{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--panel);border:1px solid var(--line);z-index:5}
+  .kblang button{min-width:44px;padding:7px 11px;border-radius:999px;font-size:13px;font-weight:700;line-height:1.2;color:var(--ink-dim);background:none;border:0;cursor:pointer;font-family:var(--body,system-ui),"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+  .kblang button[aria-pressed="true"]{background:var(--ink);color:var(--ground)}
+  .kblang.corner{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px}
+  .screen:has(>.kblang.corner){position:relative}
+  .screen>.kblang.corner{top:0;right:0}
+  .screen>.kblang.corner+.topback{min-height:38px}
+  .screen>.kblang.top{align-self:flex-end;margin-bottom:-4px}
+  .kblang.row{align-self:center;margin:4px auto}
+  html:lang(ko){
+    --display:"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","Helvetica Neue",Arial,sans-serif;
+    --body:"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","Helvetica Neue",Arial,system-ui,sans-serif;
+    word-break:keep-all;overflow-wrap:break-word;
+  }
+</style>
+<script>
+/* ---------- LANGUAGE ----------
+   Every game on this site shares the "kb.lang" setting, so picking Korean in one game carries over.
+   L("English", "한국어") returns the text for the current language. ?lang=ko or ?lang=en overrides it. */
+let LANG = (() => {
+  const ok = v => v === "ko" || v === "en";
+  const q = new URLSearchParams(location.search).get("lang");
+  let s = null; try { s = localStorage.getItem("kb.lang"); } catch (e) {}
+  return ok(q) ? q : ok(s) ? s : /^ko/i.test(navigator.language || "") ? "ko" : "en";
+})();
+const L = (en, ko) => LANG === "ko" ? ko : en;
+const langHooks = [];
+const langBtns = () => `<button type="button" data-lang="en" lang="en" aria-pressed="${LANG === "en"}">EN</button><button type="button" data-lang="ko" lang="ko" aria-pressed="${LANG === "ko"}">한국어</button>`;
+const langRow = () => `<div class="kblang row" role="group" aria-label="Language / 언어">${langBtns()}</div>`;
+function setLang(v) {
+  LANG = v === "ko" ? "ko" : "en";
+  try { localStorage.setItem("kb.lang", LANG); } catch (e) {}
+  document.documentElement.lang = LANG;
+  document.title = L("Earworm", "Earworm 1초 듣고 노래 맞히기");
+  document.querySelectorAll(".kblang").forEach(el => el.innerHTML = langBtns());
+  langHooks.forEach(f => f());
+}
+document.documentElement.lang = LANG; document.title = L("Earworm", "Earworm 1초 듣고 노래 맞히기");
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-lang]"); if (b) setLang(b.dataset.lang); });
+</script>
 </head>
 <body>
 <div class="flood"></div>
 <main class="app" id="app"></main>
 <div id="layer"></div>
 <div id="ytbox" aria-hidden="false"><div class="in">
-  <div class="hd">Switch on the sound</div>
-  <div class="sub">Phones need one tap on the music player before they'll play anything. Tap the box once and you're set for the whole game.</div>
-  <div class="frame"><div id="ytp"></div><div class="cover"><span>🔊</span>Tap here</div></div>
-  <button class="link sub" data-a="unlock">Already hearing sound? Skip this</button>
+  <div class="hd" data-ko="소리 켜기">Switch on the sound</div>
+  <div class="sub" data-ko="폰에서는 음악 플레이어를 한 번 눌러야 소리가 나와요. 아래 상자를 한 번만 누르면 게임이 끝날 때까지 소리가 나와요.">Phones need one tap on the music player before they'll play anything. Tap the box once and you're set for the whole game.</div>
+  <div class="frame"><div id="ytp"></div><div class="cover"><span>🔊</span><b data-ko="여기를 누르세요">Tap here</b></div></div>
+  <button class="link sub" data-a="unlock" data-ko="이미 소리가 나오면 건너뛰기">Already hearing sound? Skip this</button>
 </div></div>
 <script>
 /* ---------- DECKS ----------
@@ -878,33 +920,789 @@ BBoom BBoom;Bboom Bboom;뿜뿜|MOMOLAND;Momoland;모모랜드|2018|
 Bubble Pop!;Bubble Pop|HyunA;Hyuna;현아|2011|
 Roller Coaster|CHUNG HA;Chungha;청하|2017|`;
 
+/* Korean spellings that also count as right answers, so "비틀즈" or "헤이 주드" typed on a Korean keyboard scores. */
+const readPairs = s => new Map(s.split("\n").map(l => { const i = l.lastIndexOf("="); return [l.slice(0, i), l.slice(i + 1).split(";")]; }));
+const ARTIST_KO = readPairs(`The Beatles=비틀스;비틀즈
+The Rolling Stones=롤링 스톤스;롤링스톤즈
+The Temptations=템테이션스
+Aretha Franklin=아레사 프랭클린
+Marvin Gaye=마빈 게이
+Tammi Terrell=타미 테럴
+The Beach Boys=비치 보이스
+Ben E. King=벤 이 킹
+Simon & Garfunkel=사이먼 앤 가펑클
+The Archies=아치스
+Elvis Presley=엘비스 프레슬리;엘비스
+Sonny & Cher=소니 앤 셰어
+Van Morrison=밴 모리슨
+Creedence Clearwater Revival=크리던스 클리어워터 리바이벌
+Steppenwolf=스테픈울프
+The Doors=도어스
+The Mamas & the Papas=마마스 앤 파파스
+The Supremes=슈프림스;다이애나 로스
+Otis Redding=오티스 레딩
+The Monkees=몽키스
+Roy Orbison=로이 오비슨
+The Foundations=파운데이션스
+Queen=퀸
+ABBA=아바
+Bee Gees=비지스
+Village People=빌리지 피플
+Earth, Wind & Fire=어스 윈드 앤 파이어
+Gloria Gaynor=글로리아 게이너
+Eagles=이글스
+Fleetwood Mac=플리트우드 맥
+Stevie Wonder=스티비 원더
+Chic=시크
+John Lennon=존 레논
+Don McLean=돈 매클레인
+Lynyrd Skynyrd=레너드 스키너드
+Bruce Springsteen=브루스 스프링스틴
+Billy Joel=빌리 조엘
+Elton John=엘튼 존
+Bill Withers=빌 위더스
+Al Green=앨 그린
+Carl Douglas=칼 더글러스
+Donna Summer=도나 서머
+John Denver=존 덴버
+Boston=보스턴
+Aerosmith=에어로스미스
+Blondie=블론디
+The Knack=낵
+Michael Jackson=마이클 잭슨
+a-ha=아하
+Rick Astley=릭 애스틀리
+Toto=토토
+Journey=저니
+Survivor=서바이버
+Bon Jovi=본 조비
+Guns N' Roses=건스 앤 로지스
+Whitney Houston=휘트니 휴스턴
+Cyndi Lauper=신디 로퍼
+Madonna=마돈나
+Prince=프린스
+Tears for Fears=티어스 포 피어스
+Europe=유럽
+Bonnie Tyler=보니 타일러
+Wham!=왬
+George Michael=조지 마이클;왬
+Kenny Loggins=케니 로긴스
+Ray Parker Jr.=레이 파커 주니어
+Van Halen=밴 헤일런
+The Bangles=뱅글스
+Whitesnake=화이트스네이크
+Def Leppard=데프 레파드
+The Police=폴리스;스팅
+Simple Minds=심플 마인즈
+Berlin=베를린
+Joan Jett & the Blackhearts=조앤 제트
+Olivia Newton-John=올리비아 뉴튼 존
+Kool & the Gang=쿨 앤 더 갱
+Pink Floyd=핑크 플로이드
+Soft Cell=소프트 셀
+Dexys Midnight Runners=덱시스 미드나이트 러너스
+Culture Club=컬처 클럽;보이 조지
+Rick James=릭 제임스
+Salt-N-Pepa=솔트 앤 페파
+Bobby McFerrin=바비 맥퍼린
+Tom Petty=톰 페티
+The B-52's=비 피프티투스
+Paula Abdul=폴라 압둘
+INXS=인엑세스
+Nirvana=너바나
+Mariah Carey=머라이어 캐리
+Britney Spears=브리트니 스피어스
+Spice Girls=스파이스 걸스
+Backstreet Boys=백스트리트 보이즈
+Christina Aguilera=크리스티나 아길레라
+Ricky Martin=리키 마틴
+Santana=산타나
+Rob Thomas=롭 토머스
+TLC=티엘씨
+Coolio=쿨리오
+Alanis Morissette=앨라니스 모리셋
+Hanson=핸슨
+Oasis=오아시스
+Vanilla Ice=바닐라 아이스
+MC Hammer=엠씨 해머
+Kris Kross=크리스 크로스
+Sir Mix-a-Lot=서 믹스 어 랏
+Tag Team=태그 팀
+Los del Río=로스 델 리오
+Natalie Imbruglia=나탈리 임브룰리아
+Celine Dion=셀린 디온
+Savage Garden=새비지 가든
+Puff Daddy=퍼프 대디
+Faith Evans=페이스 에번스
+R.E.M.=알이엠
+Red Hot Chili Peppers=레드 핫 칠리 페퍼스
+Metallica=메탈리카
+Third Eye Blind=서드 아이 블라인드
+Goo Goo Dolls=구 구 돌스
+The Verve=버브
+Lou Bega=루 베가
+Eiffel 65=에펠 65
+Aqua=아쿠아
+Haddaway=해드웨이
+Blackstreet=블랙스트리트
+Dr. Dre=닥터 드레
+Seal=실
+Cher=셰어
+The Cranberries=크랜베리스
+Green Day=그린 데이
+Smash Mouth=스매시 마우스
+Destiny's Child=데스티니스 차일드
+NSYNC=엔싱크
+Coldplay=콜드플레이
+Linkin Park=린킨 파크
+Eminem=에미넴
+OutKast=아웃캐스트
+Beyoncé=비욘세
+Jay-Z=제이지
+Rihanna=리한나
+Lady Gaga=레이디 가가
+Colby O'Donis=콜비 오도니스
+The Black Eyed Peas=블랙 아이드 피스
+Usher=어셔
+Lil Jon=릴 존
+Ludacris=루다크리스
+The Killers=킬러스
+Kelly Clarkson=켈리 클락슨
+Avril Lavigne=에이브릴 라빈
+Nelly Furtado=넬리 퍼타도
+Timbaland=팀발랜드
+Gwen Stefani=그웬 스테파니
+The Pussycat Dolls=푸시캣 돌스
+Kanye West=카니예 웨스트;칸예
+Jamie Foxx=제이미 폭스
+Alicia Keys=얼리샤 키스;앨리샤 키스
+50 Cent=피프티 센트
+Nelly=넬리
+Flo Rida=플로 라이다
+T-Pain=티페인
+Kesha=케샤
+Katy Perry=케이티 페리
+Miley Cyrus=마일리 사이러스
+Taylor Swift=테일러 스위프트
+Justin Timberlake=저스틴 팀버레이크
+Shakira=샤키라
+Wyclef Jean=와이클리프 진
+Evanescence=에반에센스
+Maroon 5=마룬 파이브;마룬5
+Jason Mraz=제이슨 므라즈
+James Blunt=제임스 블런트
+Owl City=아울 시티
+Gnarls Barkley=날스 바클리
+Plain White T's=플레인 화이트 티스
+OneRepublic=원리퍼블릭
+Leona Lewis=리오나 루이스
+Lil' Kim=릴 킴
+P!nk=핑크
+Amy Winehouse=에이미 와인하우스
+The White Stripes=화이트 스트라이프스
+Snow Patrol=스노 패트롤
+Sara Bareilles=세라 버렐리스
+Colbie Caillat=콜비 카레이
+Fergie=퍼기
+Train=트레인
+Justin Bieber=저스틴 비버
+Bruno Mars=브루노 마스
+Mark Ronson=마크 론슨
+Adele=아델
+Snoop Dogg=스눕 독
+Juicy J=주시 제이
+LMFAO=엘엠에프에이오
+Carly Rae Jepsen=칼리 레이 젭슨
+Gotye=고티에
+Kimbra=킴브라
+Calvin Harris=캘빈 해리스
+Drake=드레이크
+Wiz Khalifa=위즈 칼리파
+Cardi B=카디 비
+Pharrell Williams=퍼렐 윌리엄스;퍼렐
+Daft Punk=다프트 펑크
+Nile Rodgers=나일 로저스
+Lorde=로드
+Macklemore & Ryan Lewis=맥클모어 앤 라이언 루이스;맥클모어
+fun.=펀
+Janelle Monáe=자넬 모네
+Pitbull=핏불
+Ne-Yo=니요
+Afrojack=아프로잭
+Ellie Goulding=엘리 굴딩
+Kendrick Lamar=켄드릭 라마
+Sia=시아
+Sean Paul=숀 폴
+David Guetta=데이비드 게타
+Meghan Trainor=메건 트레이너
+Imagine Dragons=이매진 드래곤스
+Avicii=아비치
+Aloe Blacc=알로에 블라크
+The Chainsmokers=체인스모커스
+Halsey=할시
+Major Lazer=메이저 레이저
+DJ Snake=디제이 스네이크
+Bradley Cooper=브래들리 쿠퍼
+Ed Sheeran=에드 시런
+Charlie Puth=찰리 푸스
+Daniel Caesar=대니얼 시저
+Giveon=기브온
+Luis Fonsi=루이스 폰시
+Daddy Yankee=대디 양키
+PSY=싸이
+BTS=방탄소년단
+ROSÉ=로제
+The Weeknd=위켄드
+Clean Bandit=클린 밴딧
+Jess Glynne=제스 글린
+Ariana Grande=아리아나 그란데
+Iggy Azalea=이기 아잘레아
+Jessie J=제시 제이
+Nicki Minaj=니키 미나즈
+Billie Eilish=빌리 아일리시
+Lil Nas X=릴 나스 엑스
+Billy Ray Cyrus=빌리 레이 사이러스
+Post Malone=포스트 말론
+Swae Lee=스웨이 리
+Wizkid=위즈키드
+Dua Lipa=두아 리파
+Camila Cabello=카밀라 카베요
+Young Thug=영 서그
+Shawn Mendes=숀 멘데스
+Sam Smith=샘 스미스
+Hozier=호지어
+John Legend=존 레전드
+Lewis Capaldi=루이스 카팔디
+Tones and I=톤스 앤 아이
+Portugal. The Man=포르투갈 더 맨
+Twenty One Pilots=트웬티 원 파일럿츠
+Walk the Moon=워크 더 문
+Silentó=사일렌토
+Idina Menzel=이디나 멘젤
+MAGIC!=매직
+Charli XCX=찰리 엑스시엑스
+The Lumineers=루미니어스
+Bastille=바스틸
+Foster the People=포스터 더 피플
+Gym Class Heroes=짐 클래스 히어로스
+Adam Levine=애덤 리바인
+Taio Cruz=타이오 크루즈
+will.i.am=윌아이엠
+B.o.B=비오비
+Hayley Williams=헤일리 윌리엄스
+Nate Ruess=네이트 루스
+Lizzo=리조
+Jonas Brothers=조나스 브라더스
+Marshmello=마시멜로
+Harry Styles=해리 스타일스
+Olivia Rodrigo=올리비아 로드리고
+Glass Animals=글래스 애니멀스
+Doja Cat=도자 캣
+The Kid LAROI=키드 라로이
+24kGoldn=트웬티포케이 골든
+iann dior=이안 디올
+Silk Sonic=실크 소닉
+SZA=시저
+Kim Petras=킴 페트라스
+Rema=레마
+Selena Gomez=셀레나 고메즈
+Morgan Wallen=모건 월렌
+Luke Combs=루크 콤스
+Sabrina Carpenter=사브리나 카펜터
+Teddy Swims=테디 스윔스
+Benson Boone=벤슨 분
+Chappell Roan=채플 론
+Shaboozey=샤부지
+Alex Warren=알렉스 워런
+Latto=라토
+HUNTR/X=헌트릭스
+EJAE=이재
+Audrey Nuna=오드리 누나
+REI AMI=레이 아미
+Saja Boys=사자 보이즈
+112=원트웰브
+Mýa=마야
+L.V.=엘브이
+Kyla=카일라
+Ray Dalton=레이 돌턴
+MØ=모
+Nayer=네이어
+Lauren Bennett=로런 베넷
+BLACKPINK=블랙핑크
+IU=아이유
+aespa=에스파
+TWICE=트와이스
+Red Velvet=레드벨벳
+Girls' Generation=소녀시대
+BIGBANG=빅뱅
+SHINee=샤이니
+NewJeans=뉴진스
+EXO=엑소
+Super Junior=슈퍼주니어
+2NE1=2NE1
+f(x)=f(x)
+Wonder Girls=원더걸스
+Stray Kids=스트레이 키즈
+Mamamoo=마마무
+MAMAMOO=마마무
+LE SSERAFIM=르세라핌
+IVE=아이브
+ITZY=있지
+(G)I-DLE=(여자)아이들
+iKON=아이콘
+Winner=위너
+WINNER=위너
+Taeyang=태양
+TAEYANG=태양
+Seventeen=세븐틴
+SEVENTEEN=세븐틴
+Kara=카라
+KARA=카라
+GFRIEND=여자친구
+G-DRAGON=지드래곤
+Apink=에이핑크
+miss A=미쓰에이
+TXT=투모로우바이투게더
+Sunmi=선미
+SUNMI=선미
+NCT 127=NCT 127
+NCT Dream=NCT 드림
+NCT DREAM=NCT 드림
+Momoland=모모랜드
+MOMOLAND=모모랜드
+Lisa=리사
+LISA=리사
+Jung Kook=정국
+Jungkook=정국
+Jisoo=지수
+JISOO=지수
+Jimin=지민
+Jennie=제니
+JENNIE=제니
+ILLIT=아일릿
+I.O.I=아이오아이
+HyunA=현아
+FIFTY FIFTY=피프티피프티
+EXID=EXID
+Cool=쿨
+Chungha=청하
+CHUNG HA=청하
+Brown Eyed Girls=브라운아이드걸스
+BABYMONSTER=베이비몬스터
+2PM=2PM
+ATEEZ=에이티즈
+PRODUCE 101=프로듀스 101
+Lovelyz=러블리즈`);
+const TITLE_KO = readPairs(`Hey Jude=헤이 주드
+Let It Be=렛 잇 비
+Here Comes the Sun=히어 컴스 더 선
+I Want to Hold Your Hand=아이 원 투 홀드 유어 핸드
+(I Can't Get No) Satisfaction=새티스팩션
+My Girl=마이 걸
+Respect=리스펙트
+Ain't No Mountain High Enough=에인트 노 마운틴 하이 이너프
+I Heard It Through the Grapevine=아이 허드 잇 스루 더 그레이프바인
+Good Vibrations=굿 바이브레이션스
+Stand by Me=스탠드 바이 미
+The Sound of Silence=사운드 오브 사일런스;침묵의 소리
+Mrs. Robinson=미세스 로빈슨
+Sugar, Sugar=슈가 슈가
+Can't Help Falling in Love=캔트 헬프 폴링 인 러브
+Suspicious Minds=서스피셔스 마인즈
+I Got You Babe=아이 갓 유 베이브
+Brown Eyed Girl=브라운 아이드 걸
+Proud Mary=프라우드 메리
+Born to Be Wild=본 투 비 와일드
+Light My Fire=라이트 마이 파이어
+California Dreamin'=캘리포니아 드리밍
+Stop! In the Name of Love=스톱 인 더 네임 오브 러브
+(Sittin' On) The Dock of the Bay=도크 오브 더 베이
+I'm a Believer=아임 어 빌리버
+Oh, Pretty Woman=오 프리티 우먼;프리티 우먼
+Build Me Up Buttercup=빌드 미 업 버터컵
+Bohemian Rhapsody=보헤미안 랩소디
+Don't Stop Me Now=돈 스톱 미 나우
+Another One Bites the Dust=어나더 원 바이츠 더 더스트
+We Will Rock You=위 윌 록 유
+Dancing Queen=댄싱 퀸
+Stayin' Alive=스테잉 얼라이브
+Night Fever=나이트 피버
+Y.M.C.A.=와이엠씨에이
+September=셉템버
+I Will Survive=아이 윌 서바이브
+Hotel California=호텔 캘리포니아
+Dreams=드림스
+Go Your Own Way=고 유어 오운 웨이
+Superstition=슈퍼스티션
+Sir Duke=서 듀크
+Le Freak=르 프리크
+Imagine=이매진
+American Pie=아메리칸 파이
+Sweet Home Alabama=스위트 홈 앨라배마
+Born to Run=본 투 런
+Piano Man=피아노 맨
+Tiny Dancer=타이니 댄서
+Rocket Man=로켓 맨
+Crocodile Rock=크로커다일 록
+Lean on Me=린 온 미
+Ain't No Sunshine=에인트 노 선샤인
+Let's Stay Together=레츠 스테이 투게더
+Kung Fu Fighting=쿵푸 파이팅
+Hot Stuff=핫 스터프
+Take Me Home, Country Roads=테이크 미 홈 컨트리 로드;컨트리 로드
+More Than a Feeling=모어 댄 어 필링
+Dream On=드림 온
+Heart of Glass=하트 오브 글래스
+My Sharona=마이 샤로나
+Billie Jean=빌리 진
+Beat It=빗 잇
+Take On Me=테이크 온 미
+Never Gonna Give You Up=네버 고너 기브 유 업
+Africa=아프리카
+Don't Stop Believin'=돈 스톱 빌리빙
+Eye of the Tiger=아이 오브 더 타이거
+Livin' on a Prayer=리빙 온 어 프레이어
+Sweet Child O' Mine=스위트 차일드 오 마인
+I Wanna Dance with Somebody (Who Loves Me)=아이 워너 댄스 위드 섬바디
+Girls Just Want to Have Fun=걸스 저스트 원트 투 해브 펀
+Like a Prayer=라이크 어 프레이어
+Like a Virgin=라이크 어 버진
+Material Girl=머티리얼 걸
+When Doves Cry=웬 도브스 크라이
+Everybody Wants to Rule the World=에브리바디 원츠 투 룰 더 월드
+The Final Countdown=파이널 카운트다운
+Total Eclipse of the Heart=토털 이클립스 오브 더 하트
+Wake Me Up Before You Go-Go=웨이크 미 업 비포 유 고고
+Careless Whisper=케어리스 위스퍼
+Footloose=풋루스
+Ghostbusters=고스트버스터즈
+Jump=점프
+Born in the U.S.A.=본 인 더 유에스에이
+Dancing in the Dark=댄싱 인 더 다크
+Walk Like an Egyptian=워크 라이크 언 이집션
+Faith=페이스
+Here I Go Again=히어 아이 고 어게인
+Pour Some Sugar on Me=푸어 섬 슈거 온 미
+Every Breath You Take=에브리 브레스 유 테이크
+Don't You (Forget About Me)=돈 츄;돈 유
+Take My Breath Away=테이크 마이 브레스 어웨이
+Danger Zone=데인저 존
+I Love Rock 'n' Roll=아이 러브 로큰롤
+Physical=피지컬
+Celebration=셀레브레이션
+Call Me=콜 미
+Another Brick in the Wall=어나더 브릭 인 더 월
+Tainted Love=테인티드 러브
+Come On Eileen=컴 온 아일린
+Karma Chameleon=카마 카멜레온
+Super Freak=슈퍼 프릭
+Push It=푸시 잇
+Don't Worry, Be Happy=돈 워리 비 해피
+Free Fallin'=프리 폴링
+Love Shack=러브 섁
+Straight Up=스트레이트 업
+Need You Tonight=니드 유 투나잇
+Smells Like Teen Spirit=스멜스 라이크 틴 스피릿
+Vogue=보그
+I Will Always Love You=아이 윌 올웨이즈 러브 유
+All I Want for Christmas Is You=올 아이 원트 포 크리스마스 이즈 유
+Hero=히어로
+Fantasy=판타지
+...Baby One More Time=베이비 원 모어 타임
+Wannabe=워너비
+I Want It That Way=아이 원트 잇 댓 웨이
+Everybody (Backstreet's Back)=에브리바디
+Genie in a Bottle=지니 인 어 보틀
+Livin' la Vida Loca=리빙 라 비다 로카
+Smooth=스무스
+Waterfalls=워터폴스
+No Scrubs=노 스크럽스
+Creep=크립
+Gangsta's Paradise=갱스터스 파라다이스
+Ironic=아이러닉
+MMMBop=음밥
+Wonderwall=원더월
+Ice Ice Baby=아이스 아이스 베이비
+U Can't Touch This=유 캔트 터치 디스
+Baby Got Back=베이비 갓 백
+Whoomp! (There It Is)=움프 데어 잇 이즈
+Macarena=마카레나
+Torn=톤
+My Heart Will Go On=마이 하트 윌 고 온
+Truly Madly Deeply=트룰리 매들리 딥플리
+I'll Be Missing You=아일 비 미싱 유
+Losing My Religion=루징 마이 릴리전
+Under the Bridge=언더 더 브리지
+Enter Sandman=엔터 샌드맨
+Semi-Charmed Life=세미 참드 라이프
+Iris=아이리스
+Bitter Sweet Symphony=비터 스위트 심포니
+Mambo No. 5=맘보 넘버 파이브
+Blue (Da Ba Dee)=블루
+Barbie Girl=바비 걸
+What Is Love=왓 이즈 러브
+No Diggity=노 디기티
+Kiss from a Rose=키스 프롬 어 로즈
+Believe=빌리브
+Zombie=좀비
+Basket Case=바스켓 케이스
+All Star=올 스타
+Say My Name=세이 마이 네임
+Bye Bye Bye=바이 바이 바이
+Oops!... I Did It Again=웁스 아이 디드 잇 어게인;웁스
+Toxic=톡식
+Yellow=옐로우;옐로
+Clocks=클락스
+Viva la Vida=비바 라 비다
+In the End=인 디 엔드
+Numb=넘
+Lose Yourself=루즈 유어셀프
+Without Me=위드아웃 미
+Hey Ya!=헤이 야
+Crazy in Love=크레이지 인 러브
+Irreplaceable=이리플레이서블
+Single Ladies (Put a Ring on It)=싱글 레이디스
+Halo=헤일로
+Umbrella=엄브렐라
+Pon de Replay=폰 데 리플레이
+Disturbia=디스터비아
+Bad Romance=배드 로맨스
+Poker Face=포커 페이스
+Just Dance=저스트 댄스
+I Gotta Feeling=아이 가러 필링
+Where Is the Love?=웨어 이즈 더 러브
+Yeah!=예
+Mr. Brightside=미스터 브라이트사이드
+Since U Been Gone=신스 유 빈 곤
+Complicated=컴플리케이티드
+Sk8er Boi=스케이터 보이
+Girlfriend=걸프렌드
+Promiscuous=프로미스큐어스
+Hollaback Girl=홀라백 걸
+Don't Cha=돈 차
+Stronger=스트롱거
+Gold Digger=골드 디거
+Empire State of Mind=엠파이어 스테이트 오브 마인드
+In da Club=인 다 클럽
+Hot in Herre=핫 인 히어
+Low=로우;로
+TiK ToK=틱톡
+I Kissed a Girl=아이 키스드 어 걸
+Hot n Cold=핫 앤 콜드
+Party in the U.S.A.=파티 인 더 유에스에이
+Love Story=러브 스토리
+You Belong with Me=유 빌롱 위드 미
+SexyBack=섹시 백
+Cry Me a River=크라이 미 어 리버
+Hips Don't Lie=힙스 돈 라이
+Boulevard of Broken Dreams=불러바드 오브 브로큰 드림스
+Californication=캘리포니케이션
+Bring Me to Life=브링 미 투 라이프
+This Love=디스 러브
+I'm Yours=아임 유어스
+You're Beautiful=유어 뷰티풀
+Fireflies=파이어플라이스
+We Belong Together=위 빌롱 투게더
+Crazy=크레이지
+Hey There Delilah=헤이 데어 딜라일라
+Apologize=어폴로자이즈
+Bleeding Love=블리딩 러브
+Fallin'=폴링
+No One=노 원
+Lady Marmalade=레이디 마멀레이드
+Get the Party Started=겟 더 파티 스타티드
+Beautiful=뷰티풀
+Rehab=리햅
+Seven Nation Army=세븐 네이션 아미
+Chasing Cars=체이싱 카스
+Love Song=러브 송
+Bubbly=버블리
+Big Girls Don't Cry=빅 걸스 돈 크라이
+Hey, Soul Sister=헤이 소울 시스터
+Baby=베이비
+Just the Way You Are=저스트 더 웨이 유 아
+Grenade=그러네이드;그레네이드
+Locked Out of Heaven=락드 아웃 오브 헤븐
+Treasure=트레저
+Uptown Funk=업타운 펑크
+24K Magic=트웬티포 캐럿 매직;24K 매직
+That's What I Like=댓츠 왓 아이 라이크
+Rolling in the Deep=롤링 인 더 딥
+Someone Like You=섬원 라이크 유
+Hello=헬로
+Easy on Me=이지 온 미
+Firework=파이어워크
+California Gurls=캘리포니아 걸스
+Teenage Dream=틴에이지 드림
+Roar=로어
+Dark Horse=다크 호스
+Party Rock Anthem=파티 록 앤섬
+Call Me Maybe=콜 미 메이비
+Somebody That I Used to Know=섬바디 댓 아이 유스드 투 노우
+We Found Love=위 파운드 러브
+Diamonds=다이아몬드;다이아몬즈
+Work=워크
+Moves Like Jagger=무브스 라이크 재거
+Payphone=페이폰
+Sugar=슈가
+Girls Like You=걸스 라이크 유
+Memories=메모리즈
+Happy=해피
+Get Lucky=겟 럭키
+Royals=로열스
+Can't Hold Us=캔트 홀드 어스
+We Are Young=위 아 영
+Some Nights=썸 나이츠;섬 나이츠
+Timber=팀버
+Give Me Everything=기브 미 에브리싱
+Love Me Like You Do=러브 미 라이크 유 두
+Shake It Off=셰이크 잇 오프
+Blank Space=블랭크 스페이스
+We Are Never Ever Getting Back Together=위 아 네버 에버 게팅 백 투게더
+Bad Blood=배드 블러드
+Look What You Made Me Do=룩 왓 유 메이드 미 두
+Anti-Hero=안티 히어로
+Chandelier=샹들리에
+Cheap Thrills=칩 스릴스
+Titanium=타이타늄
+All About That Bass=올 어바웃 댓 베이스
+Counting Stars=카운팅 스타스
+Radioactive=레이디오액티브
+Believer=빌리버
+Thunder=썬더
+Wake Me Up=웨이크 미 업
+Levels=레벨스
+Paradise=파라다이스
+Something Just Like This=썸싱 저스트 라이크 디스
+Closer=클로저
+Lean On=린 온
+Waka Waka (This Time for Africa)=와카 와카
+Love the Way You Lie=러브 더 웨이 유 라이
+Not Afraid=낫 어프레이드
+Telephone=텔레폰
+Shallow=쉘로우;섈로
+Thinking Out Loud=씽킹 아웃 라우드
+Shape of You=셰이프 오브 유;쉐이프 오브 유
+Perfect=퍼펙트
+Bad Habits=배드 해빗
+Shivers=시버스
+See You Again=씨 유 어게인
+Attention=어텐션
+Sorry=쏘리
+Love Yourself=러브 유어셀프
+What Do You Mean?=왓 두 유 민
+Peaches=피치스
+Despacito=데스파시토
+Gangnam Style=강남스타일
+Blinding Lights=블라인딩 라이츠
+Starboy=스타보이
+Can't Feel My Face=캔트 필 마이 페이스
+Can't Stop the Feeling!=캔트 스톱 더 필링
+Summer=썸머
+This Is What You Came For=디스 이즈 왓 유 케임 포
+Rather Be=래더 비
+Problem=프라블럼
+Bang Bang=뱅 뱅
+thank u, next=땡큐 넥스트
+7 rings=세븐 링스
+bad guy=배드 가이
+Old Town Road=올드 타운 로드
+Circles=서클스
+Sunflower=선플라워
+Hotline Bling=핫라인 블링
+God's Plan=갓스 플랜
+One Dance=원 댄스
+New Rules=뉴 룰스
+Havana=하바나
+Señorita=세뇨리타
+Stay with Me=스테이 위드 미
+Take Me to Church=테이크 미 투 처치
+All of Me=올 오브 미
+Someone You Loved=섬원 유 러브드
+Dance Monkey=댄스 몽키
+Feel It Still=필 잇 스틸
+Stressed Out=스트레스드 아웃
+Shut Up and Dance=셧 업 앤 댄스
+Watch Me (Whip/Nae Nae)=워치 미
+Wrecking Ball=레킹 볼
+Let It Go=렛 잇 고
+Rude=루드
+Fancy=팬시
+Ho Hey=호 헤이
+Pompeii=폼페이
+Pumped Up Kicks=펌프드 업 킥스
+Super Bass=슈퍼 베이스
+Starships=스타십스
+Stereo Hearts=스테레오 하츠
+Dynamite=다이너마이트
+OMG=오엠지
+Airplanes=에어플레인스
+Just Give Me a Reason=저스트 기브 미 어 리즌
+Truth Hurts=트루스 허츠
+About Damn Time=어바웃 댐 타임
+Sucker=써커;서커
+Happier=해피어
+Levitating=레비테이팅
+Don't Start Now=돈 스타트 나우
+Watermelon Sugar=워터멜론 슈가
+As It Was=애즈 잇 워즈
+drivers license=드라이버스 라이선스
+good 4 u=굿 포 유
+vampire=뱀파이어
+Heat Waves=히트 웨이브스
+Say So=세이 소
+Paint the Town Red=페인트 더 타운 레드
+Stay=스테이
+Flowers=플라워스
+Mood=무드
+Leave the Door Open=리브 더 도어 오픈
+Kill Bill=킬 빌
+Unholy=언홀리
+Calm Down=캄 다운
+Last Night=라스트 나이트
+Fast Car=패스트 카
+Espresso=에스프레소
+Please Please Please=플리즈 플리즈 플리즈
+Lose Control=루즈 컨트롤
+Beautiful Things=뷰티풀 띵스
+Good Luck, Babe!=굿 럭 베이브
+A Bar Song (Tipsy)=바 송;팁시
+Birds of a Feather=버즈 오브 어 페더
+Die with a Smile=다이 위드 어 스마일
+APT.=아파트
+Texas Hold 'Em=텍사스 홀덤
+Abracadabra=아브라카다브라
+Ordinary=오디너리`);
+// artists shown by their Korean name when the game is in Korean
+const KOREAN_ACTS = new Map([["BTS", "방탄소년단"], ["BLACKPINK", "블랙핑크"], ["IU", "아이유"], ["aespa", "에스파"], ["TWICE", "트와이스"], ["Red Velvet", "레드벨벳"], ["Girls' Generation", "소녀시대"], ["BIGBANG", "빅뱅"], ["SHINee", "샤이니"], ["NewJeans", "뉴진스"], ["EXO", "엑소"], ["Super Junior", "슈퍼주니어"], ["PSY", "싸이"], ["Wonder Girls", "원더걸스"], ["Stray Kids", "스트레이 키즈"], ["Mamamoo", "마마무"], ["MAMAMOO", "마마무"], ["LE SSERAFIM", "르세라핌"], ["IVE", "아이브"], ["ITZY", "있지"], ["(G)I-DLE", "(여자)아이들"], ["iKON", "아이콘"], ["Winner", "위너"], ["WINNER", "위너"], ["Taeyang", "태양"], ["TAEYANG", "태양"], ["Seventeen", "세븐틴"], ["SEVENTEEN", "세븐틴"], ["Kara", "카라"], ["KARA", "카라"], ["GFRIEND", "여자친구"], ["G-DRAGON", "지드래곤"], ["Apink", "에이핑크"], ["miss A", "미쓰에이"], ["TXT", "투모로우바이투게더"], ["Sunmi", "선미"], ["SUNMI", "선미"], ["ROSÉ", "로제"], ["NCT Dream", "NCT 드림"], ["NCT DREAM", "NCT 드림"], ["Momoland", "모모랜드"], ["MOMOLAND", "모모랜드"], ["Lisa", "리사"], ["LISA", "리사"], ["Jung Kook", "정국"], ["Jungkook", "정국"], ["Jisoo", "지수"], ["JISOO", "지수"], ["Jimin", "지민"], ["Jennie", "제니"], ["JENNIE", "제니"], ["ILLIT", "아일릿"], ["I.O.I", "아이오아이"], ["HyunA", "현아"], ["FIFTY FIFTY", "피프티피프티"], ["Cool", "쿨"], ["Chungha", "청하"], ["CHUNG HA", "청하"], ["Brown Eyed Girls", "브라운아이드걸스"], ["BABYMONSTER", "베이비몬스터"], ["ATEEZ", "에이티즈"], ["PRODUCE 101", "프로듀스 101"], ["Lovelyz", "러블리즈"], ["HUNTR/X", "헌트릭스"], ["Saja Boys", "사자 보이즈"]]);
+
 const DECKS = {
-  usa:  { name: "USA Hits", short: "USA", blurb: "Big American hits from the 1960s to now" },
-  kpop: { name: "K-pop",    short: "K-pop", blurb: "K-pop bangers from the 2000s to now" }
+  usa:  { get name() { return L("USA Hits", "미국 히트곡"); }, get short() { return L("USA", "미국"); }, get blurb() { return L("Big American hits from the 1960s to now", "1960년대부터 지금까지 미국에서 크게 히트한 노래"); } },
+  kpop: { name: "K-pop", short: "K-pop", get blurb() { return L("K-pop bangers from the 2000s to now", "2000년대부터 지금까지 K-pop 히트곡"); } }
 };
 
 const MODES = {
   split: {
-    name: "Split Second", color: "var(--m-split)", min: 1, max: 12,
-    pitch: "Hear one second of a hit. Name the artist, the song and the year, or hold your nerve for more.",
-    rules: [
-      "Everyone hears <b>1 second</b> of a big hit.",
-      "Type the artist, the song and the year and lock in, or wait to hear more.",
-      "Next comes <b>2 seconds</b> from a different part of the song, then <b>3 seconds</b>. After that it's answer time.",
-      "Score 1 for the artist, 1 for the song and 1 for the exact year (½ if you're within 2 years).",
-      "Lock in after 1 second to score <b>×3</b>, after 2 seconds for <b>×2</b>. Most points wins."
-    ]
+    get name() { return L("Split Second", "딱 1초"); }, color: "var(--m-split)", min: 1, max: 12,
+    get pitch() { return L("Hear one second of a hit. Name the artist, the song and the year, or hold your nerve for more.", "히트곡을 딱 1초만 들어요. 가수, 제목, 연도를 맞히거나, 참고 더 들어 보세요."); },
+    get rules() { return [
+      L("Everyone hears <b>1 second</b> of a big hit.", "모두 함께 히트곡을 <b>1초</b> 들어요."),
+      L("Type the artist, the song and the year and lock in, or wait to hear more.", "가수, 제목, 연도를 적어 제출하거나, 기다렸다가 더 들으세요."),
+      L("Next comes <b>2 seconds</b> from a different part of the song, then <b>3 seconds</b>. After that it's answer time.", "다음에는 노래의 다른 부분을 <b>2초</b>, 그다음에는 <b>3초</b> 들려줘요. 3초까지 들으면 답을 내야 해요."),
+      L("Score 1 for the artist, 1 for the song and 1 for the exact year (½ if you're within 2 years).", "가수 1점, 제목 1점, 정확한 연도 1점이에요. 연도가 2년 이내로 빗나가면 ½점이에요."),
+      L("Lock in after 1 second to score <b>×3</b>, after 2 seconds for <b>×2</b>. Most points wins.", "1초만 듣고 맞히면 점수가 <b>×3</b>, 2초 듣고 맞히면 <b>×2</b>예요. 점수가 가장 높은 사람이 이겨요.")
+    ]; }
   },
   timeline: {
-    name: "Timeline", color: "var(--m-time)", min: 1, max: 8,
-    pitch: "Hear a hit and slot it into your timeline of years. First to fill their timeline wins.",
-    rules: [
-      "Everyone starts with one song in their timeline, year showing.",
-      "On your turn, listen to a new song and put it where you think it belongs: before, between or after your cards.",
-      "Right spot? You keep the card. Wrong spot? It's gone.",
-      "Name the artist and the song too to earn a <b>★</b>. Spend a ★ to skip a song you don't know.",
-      "First to fill their timeline wins."
-    ]
+    get name() { return L("Timeline", "타임라인"); }, color: "var(--m-time)", min: 1, max: 8,
+    get pitch() { return L("Hear a hit and slot it into your timeline of years. First to fill their timeline wins.", "노래를 듣고 내 타임라인에서 맞는 연도 자리에 넣으세요. 먼저 다 채우면 이겨요."); },
+    get rules() { return [
+      L("Everyone starts with one song in their timeline, year showing.", "모두 연도가 적힌 노래 카드 한 장으로 시작해요."),
+      L("On your turn, listen to a new song and put it where you think it belongs: before, between or after your cards.", "내 차례가 오면 새 노래를 듣고, 내 카드들 앞이나 사이나 뒤 가운데 맞는 자리에 넣으세요."),
+      L("Right spot? You keep the card. Wrong spot? It's gone.", "자리가 맞으면 카드를 갖고, 틀리면 카드를 잃어요."),
+      L("Name the artist and the song too to earn a <b>★</b>. Spend a ★ to skip a song you don't know.", "가수와 제목까지 맞히면 <b>★</b>을 받아요. ★ 하나를 쓰면 모르는 노래를 넘길 수 있어요."),
+      L("First to fill their timeline wins.", "타임라인을 먼저 채운 사람이 이겨요.")
+    ]; }
   }
 };
 </script>
@@ -936,7 +1734,7 @@ const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ";
 const newCode = () => Array.from({ length: 4 }, () => CODE_CHARS[rnd(CODE_CHARS.length)]).join("");
 const PREFIX = "earworm-v1-";
 const RTC_OK = typeof RTCPeerConnection !== "undefined" || params.get("net") === "local";
-const NO_RTC = "Rooms don't work in this browser. Open Earworm in Safari or Chrome to start or join a room.";
+const NO_RTC = () => L("Rooms don't work in this browser. Open Earworm in Safari or Chrome to start or join a room.", "이 브라우저에서는 방을 쓸 수 없어요. 사파리나 크롬에서 Earworm을 열어 주세요.");
 const FAKE = params.get("yt") === "fake";      // test mode: a pretend player instead of YouTube
 const half = n => n % 1 ? `${Math.floor(n) || ""}½` : String(n);
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -951,20 +1749,26 @@ const TL_CLIP = 12, REVEAL_CLIP = 15;
 
 /* ================= songs ================= */
 const SONGS = {};
+const SOUND_ALIKE = ["Gee", "APT.", "Blueming", "Ring Ding Dong", "Abracadabra", "BANG BANG BANG"];
+const showT = s => L(s.t, s.tKo), showA = s => L(s.a, s.aKo);
 for (const k in DECK) SONGS[k] = DECK[k].split("\n").map(s => s.trim()).filter(Boolean).map(line => {
   const [t, a, y, id, c] = line.split("|");
   const ta = t.split(";").map(s => s.trim()).filter(Boolean);
   const aa = a.split(";").map(s => s.trim()).filter(Boolean);
   const main = aa[0].split(" + ");
   const shown = main.length > 1 ? main.slice(0, -1).join(", ") + " & " + main[main.length - 1] : main[0];
-  return { t: ta[0], ta, a: shown, aa: [...new Set([...aa, shown, ...main])], y: Number(y), id: (id || "").trim(),
+  const koT = k === "usa" ? TITLE_KO.get(ta[0]) || [] : [], koA = main.flatMap(n => ARTIST_KO.get(n) || []);
+  // Korean title from the deck, e.g. "봄날 (Spring Day)"; skipped where it only spells out the English
+  const kt = k === "kpop" && !SOUND_ALIKE.includes(ta[0]) && ta.find(x => /[\uac00-\ud7a3]/.test(x));
+  const ka = main.map(n => KOREAN_ACTS.get(n) || n);
+  return { t: ta[0], tKo: kt ? `${kt} (${ta[0]})` : ta[0], aKo: ka.join(", "), ta: [...new Set([...ta, ...koT])], a: shown, aa: [...new Set([...aa, shown, ...main, ...koA])], y: Number(y), id: (id || "").trim(),
            c: c ? c.split(",").map(Number).filter(n => isFinite(n)) : null };
 });
 
 /* answer matching: forgiving about case, accents, punctuation, "the", featured artists and small typos */
 function normFull(s) {
   return String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")
-    .replace(/&/g, " and ").replace(/\+/g, " and ").replace(/\$/g, "s").replace(/^\s*the\s+/, "")
+    .replace(/&/g, " and ").replace(/\+/g, " and ").replace(/\$/g, "s").replace(/^\s*(the|더)\s+/, "")
     .replace(/[^a-z0-9\uac00-\ud7a3\u4e00-\u9fff]/g, "");
 }
 function norm(s) {
@@ -986,7 +1790,10 @@ function same(guess, answer) {
   const gs = [norm(guess), normFull(guess)].filter(Boolean), as = [norm(answer), normFull(answer)].filter(Boolean);
   for (const g of gs) for (const a of as) {
     if (g === a) return true;
-    if (/[\uac00-\ud7a3]/.test(a)) continue;   // Korean spellings must match exactly
+    if (/[\uac00-\ud7a3]/.test(a)) {           // Korean spellings: one letter off is fine in longer answers
+      if (a.length >= 5 && lev(g, a) <= 1) return true;
+      continue;
+    }
     if (a.length >= 4 && lev(g, a) <= slack(a.length)) return true;
   }
   return false;
@@ -996,7 +1803,7 @@ function matchList(guess, list, split) {
   if (list.some(a => same(guess, a))) return true;
   if (!split) return false;
   // "Bruno Mars and Mark Ronson" -> try each name on its own
-  const parts = String(guess).split(/\s*(?:,|&|\+|\band\b|\bx\b|\bwith\b|\bfeat\.?|\bft\.?|\bfeaturing\b)\s*/i).filter(p => p.trim().length > 1);
+  const parts = String(guess).replace(/([\uac00-\ud7a3])(?:하고|이랑|랑|와|과)\s+/g, "$1, ").split(/\s*(?:,|&|\+|\band\b|\bx\b|\bwith\b|\bfeat\.?|\bft\.?|\bfeaturing\b)\s*/i).filter(p => p.trim().length > 1);
   return parts.length > 1 && parts.some(p => list.some(a => same(p, a)));
 }
 const yearPts = (guess, y) => { const n = parseInt(guess, 10); if (!isFinite(n)) return 0; const d = Math.abs(n - y); return d === 0 ? 1 : d <= 2 ? 0.5 : 0; };
@@ -1050,7 +1857,7 @@ const online = id => { const p = player(id); return !!(p && p.on); };
 const mine = pid => ROLE === "pass" || ME === pid || (ROLE === "host" && !online(pid));
 const isHostDevice = () => ROLE !== "guest";
 function uniqueName(n) {
-  let base = n || "Player", out = base, k = 2;
+  let base = n || L("Player", "플레이어"), out = base, k = 2;
   while (S.players.some(p => p.name.toLowerCase() === out.toLowerCase())) out = base + " " + k++;
   return out;
 }
@@ -1337,7 +2144,7 @@ const Tune = {
       const bad = [2, 5, 100, 101, 150, "notfound", "nokey"].includes(code);
       if (bad && this.id && U.key && !avoid) return this.prepare(song, key, this.id);   // try another upload of the song
       if (bad) { const b = store.get("earworm-bad", []); if (!b.includes(key)) b.push(key); store.set("earworm-bad", b); }
-      this.set("err", bad ? "This song won't play here. Skipping it…" : code === "offline" ? "Couldn't reach YouTube. Check your internet connection." : "The song is taking too long to load.");
+      this.set("err", bad ? L("This song won't play here. Skipping it…", "이 노래는 여기서 재생이 안 돼요. 다음 노래로 넘어갈게요…") : code === "offline" ? L("Couldn't reach YouTube. Check your internet connection.", "유튜브에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.") : L("The song is taking too long to load.", "노래를 불러오는 데 너무 오래 걸려요."));
       if (bad) setTimeout(() => { if (S && S.g && S.stage === "play" && this.key === key && this.st === "err") act({ type: S.g.type === "split" ? "ssBad" : "tlBad", v: key }); }, 1200);
     }
   },
@@ -1605,7 +2412,7 @@ async function loadPeer() {
   await new Promise((res, rej) => {
     const s = document.createElement("script");
     s.src = "https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js";
-    s.onload = res; s.onerror = () => rej(new Error("Couldn't load online rooms. Check your internet connection."));
+    s.onload = res; s.onerror = () => rej(new Error(L("Couldn't load online rooms. Check your internet connection.", "방 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.")));
     document.head.appendChild(s);
   });
   return window.Peer;
@@ -1618,7 +2425,7 @@ function peerOpts() {
 }
 // hiccups talking to the room server (patchy wifi, phone waking up, busy server): worth another go
 const FLAKY = ["network", "server-error", "socket-error", "socket-closed", "disconnected"];
-const NO_SERVER = "Couldn't reach the room server. Check this phone's internet connection (try switching between wifi and mobile data), then try again.";
+const NO_SERVER = L("Couldn't reach the room server. Check this phone's internet connection (try switching between wifi and mobile data), then try again.", "방 서버에 연결하지 못했어요. 와이파이와 모바일 데이터를 바꿔 본 다음 다시 시도해 주세요.");
 const retryWait = n => new Promise(r => setTimeout(r, 1200 * (n + 1)));
 function hostRoom(code, keepCode, tries = 0, flaky = 0) {
   return loadPeer().then(P => new Promise((res, rej) => {
@@ -1630,10 +2437,10 @@ function hostRoom(code, keepCode, tries = 0, flaky = 0) {
         try { peer.destroy(); } catch (x) {}
         if (e.type === "unavailable-id" && !keepCode) hostRoom(newCode()).then(res, rej);
         else if (e.type === "unavailable-id" && tries < 6) setTimeout(() => hostRoom(code, true, tries + 1).then(res, rej), 3000);
-        else if (e.type === "unavailable-id") rej(new Error("Room " + code + " is still in use. Try again in a minute, or start a new room."));
-        else if (FLAKY.includes(e.type) && flaky < 3) { U.net = "Still trying to open a room…"; render(); retryWait(flaky).then(() => hostRoom(code, true, tries, flaky + 1)).then(res, rej); }
+        else if (e.type === "unavailable-id") rej(new Error(L("Room " + code + " is still in use. Try again in a minute, or start a new room.", code + " 방을 아직 쓰는 중이에요. 1분 뒤에 다시 하거나 새 방을 만드세요.")));
+        else if (FLAKY.includes(e.type) && flaky < 3) { U.net = L("Still trying to open a room…", "방을 여는 중이에요. 조금만 기다려 주세요…"); render(); retryWait(flaky).then(() => hostRoom(code, true, tries, flaky + 1)).then(res, rej); }
         else if (FLAKY.includes(e.type)) rej(new Error(NO_SERVER));
-        else rej(new Error(e.type === "browser-incompatible" ? NO_RTC : "Couldn't open a room (" + (e.type || e.message) + ")."));
+        else rej(new Error(e.type === "browser-incompatible" ? NO_RTC() : L("Couldn't open a room (", "방을 만들지 못했어요 (") + (e.type || e.message) + ")."));
       }
     });
     peer.on("disconnected", () => { setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (x) {} }, 1000); });
@@ -1655,8 +2462,8 @@ function hostRecv(conn, d) {
     const pid = String(d.pid || "").slice(0, 24) || uid();
     let p = player(pid);
     if (!p) {
-      if (S.players.length >= 16) { conn.send({ t: "err", msg: "That room is full." }); return; }
-      p = { id: pid, name: uniqueName(cleanName(d.name) || "Player"), on: true };
+      if (S.players.length >= 16) { conn.send({ t: "err", full: true, msg: "That room is full." }); return; }
+      p = { id: pid, name: uniqueName(cleanName(d.name) || L("Player", "플레이어")), on: true };
       S.players.push(p);
     }
     p.on = true; conn.pid = pid;
@@ -1675,7 +2482,7 @@ function hostRecv(conn, d) {
 function joinRoom(code, name, tries = 0) {
   return joinOnce(code, name).catch(e => {
     if (!e.flaky || tries >= (e.flaky === "soft" ? 1 : 3)) throw e;
-    if (!S) { U.net = `Still trying to reach room ${code}…`; render(); }
+    if (!S) { U.net = L(`Still trying to reach room ${code}…`, `${code} 방에 연결하는 중이에요. 조금만 기다려 주세요…`); render(); }
     return retryWait(tries).then(() => joinRoom(code, name, tries + 1));
   });
 }
@@ -1685,12 +2492,12 @@ function joinOnce(code, name) {
     let done = false;
     const peer = new P(peerOpts());
     const fail = (msg, flaky) => { if (done) return; done = true; clearTimeout(timer); try { peer.destroy(); } catch (e) {} const err = new Error(msg); err.flaky = flaky || false; rej(err); };
-    const missing = "Couldn't find room " + code + ". Check the code, and that the host has Earworm open on their screen.";
+    const missing = L("Couldn't find room " + code + ". Check the code, and that the host has Earworm open on their screen.", code + " 방을 찾지 못했어요. 코드를 확인하고, 방장 폰에 Earworm이 켜져 있는지도 봐 주세요.");
     const timer = setTimeout(() => fail(missing, "soft"), 22000);
     peer.on("error", e => {
       if (e.type === "peer-unavailable") return fail(missing, "soft");
       if (!done) fail(e.type === "peer-unavailable" ? missing
-        : e.type === "browser-incompatible" ? NO_RTC : FLAKY.includes(e.type) ? NO_SERVER : "Couldn't connect (" + (e.type || e.message) + ").", FLAKY.includes(e.type));
+        : e.type === "browser-incompatible" ? NO_RTC() : FLAKY.includes(e.type) ? NO_SERVER : L("Couldn't connect (", "연결하지 못했어요 (") + (e.type || e.message) + ").", FLAKY.includes(e.type));
     });
     peer.on("disconnected", () => { if (!done) fail(NO_SERVER, true); });
     peer.on("open", () => {
@@ -1704,9 +2511,9 @@ function joinOnce(code, name) {
         } else if (d.t === "state") {
           if (S && S.code === d.S.code && (d.S.v || 0) < (S.v || 0)) return;   // relays can deliver an older copy late
           S = d.S; Net.lost = false; saveLocal(); render(); }
-        else if (d.t === "err") fail(d.msg);
-        else if (d.t === "kicked") { goHome("The host removed you from the room."); }
-        else if (d.t === "closed") { goHome("The host closed the room."); }
+        else if (d.t === "err") fail(d.full ? L("That room is full.", "방이 꽉 찼어요.") : d.msg);
+        else if (d.t === "kicked") { goHome(L("The host removed you from the room.", "방장이 나를 내보냈어요.")); }
+        else if (d.t === "closed") { goHome(L("The host closed the room.", "방장이 방을 닫았어요.")); }
       });
       conn.on("close", () => {
         if (!done || Net.conn !== conn || ROLE !== "guest") return;
@@ -1719,7 +2526,7 @@ function joinOnce(code, name) {
 function reconnect(quiet) {
   if (ROLE !== "guest" || !Net.code) return;
   const me = player(ME);
-  joinRoom(Net.code, me ? me.name : U.name).then(() => { if (!quiet) toast("Reconnected"); render(); })
+  joinRoom(Net.code, me ? me.name : U.name).then(() => { if (!quiet) toast(L("Reconnected", "다시 연결됐어요")); render(); })
     .catch(e => { if (!quiet) toast(e.message); render(); });
 }
 function broadcast() {
@@ -1734,7 +2541,7 @@ function commit() {
 function act(a) {
   if (ROLE === "guest") {
     if (Net.conn && Net.conn.open && !Net.lost) Net.conn.send({ t: "act", a });
-    else toast("Not connected. Tap Reconnect.");
+    else toast(L("Not connected. Tap Reconnect.", "연결이 끊겼어요. 다시 연결을 눌러 주세요."));
     return;
   }
   apply(a, ME); commit();
@@ -1762,6 +2569,8 @@ function goHome(msg) {
 }
 
 /* ================= views: pieces ================= */
+const langCorner = () => `<div class="kblang corner" role="group" aria-label="Language / 언어">${langBtns()}</div>`;
+const langTop = () => langCorner().replace("corner", "top");
 const modeCard = k => {
   const m = MODES[k];
   return `<button class="mode" style="--mc:${m.color}" data-a="pick" data-v="${k}">
@@ -1776,160 +2585,161 @@ const hint = t => `<p class="hint">${t}</p>`;
 const seg = (k, opts, cur, editable, fmt) => `<div class="seg" role="group">${opts.map(o =>
   `<button data-a="set" data-k="${k}" data-v="${o}" aria-pressed="${String(o) === String(cur)}" ${editable ? "" : "disabled"}>${fmt ? fmt(o) : o}</button>`).join("")}</div>`;
 function settingsBlock(mode, set, editable) {
-  const r = [["Songs", seg("deck", Object.keys(DECKS), set.deck, editable, o => DECKS[o].short)]];
-  if (mode === "split") r.push(["How many", seg("songs", [5, 10, 15], set.songs, editable)]);
-  else r.push(["Cards to win", seg("goal", [5, 8, 10], set.goal, editable)]);
+  const r = [[L("Songs", "노래"), seg("deck", Object.keys(DECKS), set.deck, editable, o => DECKS[o].short)]];
+  if (mode === "split") r.push([L("How many", "곡 수"), seg("songs", [5, 10, 15], set.songs, editable)]);
+  else r.push([L("Cards to win", "목표 카드 수"), seg("goal", [5, 8, 10], set.goal, editable)]);
   const total = SONGS[set.deck].length, ready = playableCount(set.deck);
   const note = `<div class="faint small">${esc(DECKS[set.deck].blurb)}. ${ready < total
-    ? `${ready} of ${total} songs ready.${isHostDevice() ? " Add a YouTube key in Settings for the rest." : ""}` : `${total} songs.`}</div>`;
+    ? L(`${ready} of ${total} songs ready.`, `${total}곡 중 ${ready}곡을 바로 들을 수 있어요.`) + (isHostDevice() ? L(" Add a YouTube key in Settings for the rest.", " 나머지는 유튜브 설정에서 키를 넣으면 들을 수 있어요.") : "") : L(`${total} songs.`, `모두 ${total}곡.`)}</div>`;
   return `<div class="stack">${r.map(([l, c]) => `<div class="row wrap"><span class="eyebrow grow">${l}</span>${c}</div>`).join("")}${note}</div>`;
 }
 function topbar(info) {
   const bar = `<div class="gtop"><span class="mchip">${MODES[S.mode].name}</span><span class="info">${info}</span>
-    <button class="icon-btn" data-a="rules" aria-label="Rules">?</button><button class="icon-btn" data-a="menu" aria-label="Menu">⋯</button></div>`;
+    <button class="icon-btn" data-a="rules" aria-label="${L(`Rules`, `규칙`)}">?</button><button class="icon-btn" data-a="menu" aria-label="${L(`Menu`, `메뉴`)}">⋯</button></div>`;
   return bar + netbar();
 }
 function netbar() {
-  if (ROLE === "guest" && Net.lost) return `<div class="netbar"><span class="grow">Lost connection to the host.</span><button class="ghost" data-a="reconnect">Reconnect</button></div>`;
+  if (ROLE === "guest" && Net.lost) return `<div class="netbar"><span class="grow">${L(`Lost connection to the host.`, `방장과 연결이 끊겼어요.`)}</span><button class="ghost" data-a="reconnect">${L(`Reconnect`, `다시 연결`)}</button></div>`;
   if (ROLE === "host" && S.g) {
     const off = S.g.roster.filter(p => !online(p) && p !== ME);
-    if (off.length) return `<div class="netbar"><span class="grow">${off.map(nm).map(esc).join(", ")} ${off.length > 1 ? "are" : "is"} offline. You can answer for them, or remove them in ⋯.</span></div>`;
+    if (off.length) return `<div class="netbar"><span class="grow">${L(`${off.map(nm).map(esc).join(", ")} ${off.length > 1 ? "are" : "is"} offline. You can answer for them, or remove them in ⋯.`, `${off.map(nm).map(esc).join(", ")} 님의 연결이 끊겼어요. 대신 답해 주거나 ⋯에서 내보낼 수 있어요.`)}</span></div>`;
   }
   return "";
 }
 function handoff(to, sub, warn) {
-  return `<div class="handoff"><div class="lbl">${sub || "Pass the phone to"}</div><div class="to">${esc(to)}</div>${warn ? `<div class="warn">${warn}</div>` : ""}</div>`;
+  return `<div class="handoff"><div class="lbl">${sub || L("Pass the phone to", "폰을 넘겨주세요")}</div><div class="to">${esc(to)}</div>${warn ? `<div class="warn">${warn}</div>` : ""}</div>`;
 }
-const spectator = () => wait("You joined mid-game. You'll be in the next game.");
+const spectator = () => wait(L("You joined mid-game. You'll be in the next game.", "게임이 이미 시작됐어요. 다음 판부터 같이 해요."));
 const inGame = () => ROLE === "pass" || S.g.roster.includes(ME);
 const EQ = `<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
 // the big play button (host's phone only)
 function playBtn(action, label, sub, replay) {
-  if (Tune.st === "play") return `<div class="player"><div class="playbtn busy" aria-live="polite">${EQ}<small>Playing</small></div></div>`;
+  if (Tune.st === "play") return `<div class="player"><div class="playbtn busy" aria-live="polite">${EQ}<small>${L(`Playing`, `재생 중`)}</small></div></div>`;
   if (Tune.st === "err") return `<div class="player"><div class="playbtn busy"><span class="ic">⚠️</span></div><div class="err center">${esc(Tune.msg)}</div>
-    <div class="row"><button class="ghost" data-a="tuneRetry">↻ Try again</button><button class="ghost" data-a="tuneSkip">Skip this song</button></div></div>`;
-  if (Tune.st !== "ready") return `<div class="player"><div class="playbtn busy"><span class="ic">⏳</span><small>${Tune.st === "lock" ? "Sound check" : "Loading song"}</small></div></div>`;
+    <div class="row"><button class="ghost" data-a="tuneRetry">${L(`↻ Try again`, `↻ 다시 시도`)}</button><button class="ghost" data-a="tuneSkip">${L(`Skip this song`, `이 노래 넘기기`)}</button></div></div>`;
+  if (Tune.st !== "ready") return `<div class="player"><div class="playbtn busy"><span class="ic">⏳</span><small>${Tune.st === "lock" ? L("Sound check", "소리 확인") : L("Loading song", "노래 불러오는 중")}</small></div></div>`;
   if (replay) return `<div class="row" style="justify-content:center"><button class="ghost" data-a="${action}">↻ ${label}</button></div>`;
   return `<div class="player"><button class="playbtn" data-a="${action}"><span class="ic">▶</span><b>${label}</b>${sub ? `<small>${sub}</small>` : ""}</button></div>`;
 }
 const scoreStrip = (ids, val, act) => `<div class="scores">${ids.map(p => `<span class="sc-pill ${p === act ? "act" : ""}"><span class="tn">${esc(nm(p))}</span><b>${val(p)}</b></span>`).join("")}</div>`;
 const art = vid => vid ? `style="background-image:url('https://i.ytimg.com/vi/${esc(vid)}/hqdefault.jpg')"` : "";
 const songCard = (song, vid) => `<div class="songcard"><div class="art" ${art(vid)}>${vid ? "" : "🎵"}</div><div class="grow" style="min-width:0">
-  <div class="tt">${esc(song.t)}</div><div class="ar">${esc(song.a)}</div><div class="yr">${song.y}</div></div></div>`;
+  <div class="tt">${esc(showT(song))}</div><div class="ar">${esc(showA(song))}</div><div class="yr">${song.y}</div></div></div>`;
 
 /* ================= views: screens ================= */
 function homeView() {
   const sv = store.get("earworm-save", null);
   const resumable = sv && Date.now() - sv.t < 12 * 3600e3 && (sv.role === "guest" ? sv.code : sv.S);
   const resumeMode = resumable ? (sv.role === "guest" ? sv.mode : sv.S.mode) : null;
-  return `<section class="screen">
+  return `<section class="screen">${langTop()}
     <div class="brand"><h1>Ear<i>worm</i></h1>
-      <div class="ko">Name the hit from <b>one second</b> of it</div></div>
-    ${resumable ? `<button class="cta alt" data-a="resume">Resume ${MODES[resumeMode] ? MODES[resumeMode].name : ""} ${sv.role === "pass" ? "game" : "room"}<span class="sub">${sv.role === "guest" ? "Rejoin room " + esc(sv.code) : sv.role === "host" ? "Reopen your room " + esc(sv.S.code) : "Pick up where you left off"}</span></button>` : ""}
-    <div class="eyebrow">Pick a game</div>
+      <div class="ko">${L(`Name the hit from <b>one second</b> of it`, `<b>딱 1초</b> 듣고 노래 맞히기`)}</div></div>
+    ${resumable ? `<button class="cta alt" data-a="resume">${L(`Resume ${MODES[resumeMode] ? MODES[resumeMode].name : ""} ${sv.role === "pass" ? "game" : "room"}`, `${sv.role === "pass" ? "하던 게임 이어 하기" : "방으로 돌아가기"} (${MODES[resumeMode] ? MODES[resumeMode].name : ""})`)}<span class="sub">${sv.role === "guest" ? L("Rejoin room ", "방 코드 ") + esc(sv.code) : sv.role === "host" ? L("Reopen your room ", "내 방 다시 열기 ") + esc(sv.S.code) : L("Pick up where you left off", "멈춘 곳부터 다시")}</span></button>` : ""}
+    <div class="eyebrow">${L(`Pick a game`, `게임 고르기`)}</div>
     <div class="modes">${Object.keys(MODES).map(modeCard).join("")}</div>
-    <div class="faint small center">USA Hits (${SONGS.usa.length} songs) and K-pop (${SONGS.kpop.length} songs) in both games</div>
-    <div class="bottom"><button class="cta alt" data-a="goJoin">Join a room<span class="sub">Got a 4-letter code from a friend?</span></button>
-      <button class="link" data-a="settings">⚙ YouTube settings</button></div>
+    <div class="faint small center">${L(`USA Hits (${SONGS.usa.length} songs) and K-pop (${SONGS.kpop.length} songs) in both games`, `두 게임 모두 미국 히트곡 ${SONGS.usa.length}곡과 K-pop ${SONGS.kpop.length}곡으로 할 수 있어요`)}</div>
+    <div class="bottom"><button class="cta alt" data-a="goJoin">${L(`Join a room`, `방에 들어가기`)}<span class="sub">${L(`Got a 4-letter code from a friend?`, `친구에게 받은 알파벳 네 글자 코드가 있다면`)}</span></button>
+      <button class="link" data-a="settings">${L(`⚙ YouTube settings`, `⚙ 유튜브 설정`)}</button></div>
   </section>`;
 }
 function modeView() {
   const k = U.pick, m = MODES[k];
-  return `<section class="screen">
-    <button class="topback" data-a="home">← All games</button>
+  return `<section class="screen">${langCorner()}
+    <button class="topback" data-a="home">${L(`← All games`, `← 게임 목록`)}</button>
     <div><div class="display" style="font-size:clamp(46px,15vw,76px);color:var(--accent)">${m.name}</div></div>
     <div class="dim" style="font-size:16px;line-height:1.4">${m.pitch}</div>
-    <div class="card stack"><div class="eyebrow">How to play</div>${rulesBlock(k)}</div>
-    <div class="faint small">The music plays from one phone, so turn the volume up or connect a speaker.</div>
+    <div class="card stack"><div class="eyebrow">${L(`How to play`, `게임 방법`)}</div>${rulesBlock(k)}</div>
+    <div class="faint small">${L(`The music plays from one phone, so turn the volume up or connect a speaker.`, `음악은 폰 한 대에서만 나와요. 소리를 키우거나 스피커를 연결하세요.`)}</div>
     <div class="bottom">
-      <button class="cta" data-a="goSetup">Play on one phone<span class="sub">Pass it around the room</span></button>
-      <button class="cta alt" data-a="goHost" ${RTC_OK ? "" : "disabled"}>Start a room<span class="sub">Everyone answers on their own phone</span></button>
-      ${RTC_OK ? "" : `<div class="faint small center">${NO_RTC}</div>`}
+      <button class="cta" data-a="goSetup">${L(`Play on one phone`, `폰 하나로 하기`)}<span class="sub">${L(`Pass it around the room`, `한 대를 돌려 가며 해요`)}</span></button>
+      <button class="cta alt" data-a="goHost" ${RTC_OK ? "" : "disabled"}>${L(`Start a room`, `방 만들기`)}<span class="sub">${L(`Everyone answers on their own phone`, `각자 자기 폰으로 답해요`)}</span></button>
+      ${RTC_OK ? "" : `<div class="faint small center">${NO_RTC()}</div>`}
     </div>
   </section>`;
 }
 function setupView() {
   const k = U.pick, m = MODES[k], set = U.sets[k], pp = U.pp;
   const enough = pp.length >= m.min, tooMany = pp.length > m.max;
-  return `<section class="screen">
-    <button class="topback" data-a="pick" data-v="${k}">← ${m.name} rules</button>
-    <div class="row"><h2 class="display grow" style="font-size:34px">Who's playing?</h2></div>
-    <div class="row"><input class="inp grow" id="newname" maxlength="16" placeholder="Add a name" autocomplete="off" enterkeyhint="done" value="${esc(U.drafts.newname || "")}">
-      <button class="ghost on" data-a="addName" style="padding:15px 18px">Add</button></div>
+  return `<section class="screen">${langCorner()}
+    <button class="topback" data-a="pick" data-v="${k}">${L(`← ${m.name} rules`, `← ${m.name} 규칙`)}</button>
+    <div class="row"><h2 class="display grow" style="font-size:34px">${L(`Who's playing?`, `누가 하나요?`)}</h2></div>
+    <div class="row"><input class="inp grow" id="newname" maxlength="16" placeholder="${L(`Add a name`, `이름 입력`)}" autocomplete="off" enterkeyhint="done" value="${esc(U.drafts.newname || "")}">
+      <button class="ghost on" data-a="addName" style="padding:15px 18px">${L(`Add`, `추가`)}</button></div>
     <div class="plist">${pp.map(p => `<div class="p"><span class="nm">${esc(p.name)}</span>
-      <button class="x" data-a="rmName" data-v="${p.id}" aria-label="Remove ${esc(p.name)}">×</button></div>`).join("") || `<div class="faint small center">Add everyone who's playing. It works with 2 or more (or on your own for practice).</div>`}</div>
+      <button class="x" data-a="rmName" data-v="${p.id}" aria-label="${L(`Remove ${esc(p.name)}`, `${esc(p.name)} 님 빼기`)}">×</button></div>`).join("") || `<div class="faint small center">${L(`Add everyone who's playing. It works with 2 or more (or on your own for practice).`, `같이 할 사람을 모두 추가하세요. 혼자 연습할 수도 있어요.`)}</div>`}</div>
     <div class="card">${settingsBlock(k, set, true)}</div>
     <div class="bottom">
-      ${tooMany ? `<div class="err">${m.name} supports up to ${m.max} players.</div>` : ""}
-      <button class="cta" data-a="startPass" ${enough && !tooMany ? "" : "disabled"}>${enough ? "Start " + m.name : "Add a player"}</button>
+      ${tooMany ? `<div class="err">${L(`${m.name} supports up to ${m.max} players.`, `최대 ${m.max}명까지 할 수 있어요.`)}</div>` : ""}
+      <button class="cta" data-a="startPass" ${enough && !tooMany ? "" : "disabled"}>${enough ? L("Start " + m.name, "시작하기") : L("Add a player", "참가자를 추가하세요")}</button>
     </div>
   </section>`;
 }
 function hostView() {
   const m = MODES[U.pick];
-  return `<section class="screen">
-    <button class="topback" data-a="pick" data-v="${U.pick}">← ${m.name} rules</button>
-    <h2 class="display" style="font-size:38px">Start a room</h2>
-    <div class="dim">You'll get a 4-letter code. Friends open this page on their phones and type it in. Keep this screen open while you play: your phone runs the game and plays the music.</div>
-    <div class="field"><label for="hostname">Your name</label><input class="inp" id="hostname" maxlength="16" autocomplete="off" value="${esc(U.drafts.hostname ?? U.name)}" placeholder="Your name"></div>
+  return `<section class="screen">${langCorner()}
+    <button class="topback" data-a="pick" data-v="${U.pick}">${L(`← ${m.name} rules`, `← ${m.name} 규칙`)}</button>
+    <h2 class="display" style="font-size:38px">${L(`Start a room`, `방 만들기`)}</h2>
+    <div class="dim">${L(`You'll get a 4-letter code. Friends open this page on their phones and type it in. Keep this screen open while you play: your phone runs the game and plays the music.`, `알파벳 네 글자 코드가 나와요. 친구들은 각자 폰에서 이 페이지를 열고 코드를 입력하면 돼요. 음악도 방장 폰에서 나오니까 끝날 때까지 이 화면을 켜 두세요.`)}</div>
+    <div class="field"><label for="hostname">${L(`Your name`, `이름`)}</label><input class="inp" id="hostname" maxlength="16" autocomplete="off" value="${esc(U.drafts.hostname ?? U.name)}" placeholder="${L(`Your name`, `이름`)}"></div>
     ${U.err ? `<div class="err">${esc(U.err)}</div>` : ""}
-    <div class="bottom"><button class="cta" data-a="createRoom">Create ${m.name} room</button></div>
+    <div class="bottom"><button class="cta" data-a="createRoom">${L(`Create ${m.name} room`, `방 만들기`)}</button></div>
   </section>`;
 }
 function joinView() {
-  return `<section class="screen">
-    <button class="topback" data-a="home">← Back</button>
-    <h2 class="display" style="font-size:38px">Join a room</h2>
-    <div class="field"><label for="joincode">Room code</label><input class="inp code" id="joincode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(U.drafts.joincode ?? U.joinCode)}" placeholder="ABCD"></div>
-    <div class="field"><label for="joinname">Your name</label><input class="inp" id="joinname" maxlength="16" autocomplete="off" value="${esc(U.drafts.joinname ?? U.name)}" placeholder="Your name"></div>
+  return `<section class="screen">${langCorner()}
+    <button class="topback" data-a="home">${L(`← Back`, `← 뒤로`)}</button>
+    <h2 class="display" style="font-size:38px">${L(`Join a room`, `방에 들어가기`)}</h2>
+    <div class="field"><label for="joincode">${L(`Room code`, `방 코드`)}</label><input class="inp code" id="joincode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(U.drafts.joincode ?? U.joinCode)}" placeholder="ABCD"></div>
+    <div class="field"><label for="joinname">${L(`Your name`, `이름`)}</label><input class="inp" id="joinname" maxlength="16" autocomplete="off" value="${esc(U.drafts.joinname ?? U.name)}" placeholder="${L(`Your name`, `이름`)}"></div>
     ${U.err ? `<div class="err">${esc(U.err)}</div>` : ""}
-    <div class="bottom">${RTC_OK ? "" : `<div class="err">${NO_RTC}</div>`}<button class="cta" data-a="joinRoom" ${RTC_OK ? "" : "disabled"}>Join</button></div>
+    <div class="bottom">${RTC_OK ? "" : `<div class="err">${NO_RTC()}</div>`}<button class="cta" data-a="joinRoom" ${RTC_OK ? "" : "disabled"}>${L(`Join`, `들어가기`)}</button></div>
   </section>`;
 }
 function connectingView() {
-  return `<section class="screen" style="justify-content:center">${wait(esc(U.net || "Connecting…"))}
-    <button class="link" data-a="home">Cancel</button></section>`;
+  return `<section class="screen" style="justify-content:center">${wait(esc(U.net || L("Connecting…", "연결하는 중…")))}
+    <button class="link" data-a="home">${L(`Cancel`, `취소`)}</button></section>`;
 }
 function lobbyView() {
   const m = MODES[S.mode], set = S.sets[S.mode], host = ROLE === "host";
   const n = S.players.length, enough = n >= m.min, tooMany = n > m.max;
   return `<section class="screen">
-    <div class="gtop"><span class="eyebrow grow">Room code</span><button class="ghost" data-a="share">Share invite</button>${host ? `<button class="ghost" data-a="closeRoom">Close</button>` : `<button class="ghost" data-a="leave">Leave</button>`}</div>
+    <div class="gtop"><span class="eyebrow grow">${L(`Room code`, `방 코드`)}</span><button class="ghost" data-a="share">${L(`Share invite`, `초대하기`)}</button>${host ? `<button class="ghost" data-a="closeRoom">${L(`Close`, `닫기`)}</button>` : `<button class="ghost" data-a="leave">${L(`Leave`, `나가기`)}</button>`}</div>
     <div class="room-code">${esc(S.code)}</div>
-    <div class="faint small center">Others join by opening this page and tapping <b>Join a room</b>.</div>
+    <div class="faint small center">${L(`Others join by opening this page and tapping <b>Join a room</b>.`, `친구들은 이 페이지에서 <b>방에 들어가기</b>를 누르면 돼요.`)}</div>
     ${netbar()}
     <div class="card tint stack">
-      <div class="row"><div class="grow"><div class="eyebrow">Tonight's game</div><div class="display" style="font-size:36px;color:var(--accent)">${m.name}</div></div>
-        ${host ? `<button class="ghost" data-a="modePick">Change</button>` : ""}</div>
+      <div class="row"><div class="grow"><div class="eyebrow">${L(`Tonight's game`, `오늘의 게임`)}</div><div class="display" style="font-size:36px;color:var(--accent)">${m.name}</div></div>
+        ${host ? `<button class="ghost" data-a="modePick">${L(`Change`, `바꾸기`)}</button>` : ""}</div>
       <div class="dim" style="line-height:1.4">${m.pitch}</div>
-      <hr class="sep"><div class="eyebrow">Quick rules</div>${rulesBlock(S.mode)}
+      <hr class="sep"><div class="eyebrow">${L(`Quick rules`, `간단 규칙`)}</div>${rulesBlock(S.mode)}
     </div>
-    <div class="row"><span class="eyebrow grow">Players (${n})</span></div>
+    <div class="row"><span class="eyebrow grow">${L(`Players (${n})`, `참가자 ${n}명`)}</span></div>
     <div class="plist">${S.players.map(p => `<div class="p"><span class="dot ${p.on ? "" : "off"}"></span>
-      <span class="nm">${esc(p.name)} ${p.id === S.hostId ? "👑" : ""} ${p.id === ME ? `<span class="you">(you)</span>` : ""}</span>
-      ${host && p.id !== S.hostId ? `<button class="x" data-a="kick" data-v="${p.id}" aria-label="Remove ${esc(p.name)}">×</button>` : ""}</div>`).join("")}</div>
+      <span class="nm">${esc(p.name)} ${p.id === S.hostId ? "👑" : ""} ${p.id === ME ? `<span class="you">${L(`(you)`, `(나)`)}</span>` : ""}</span>
+      ${host && p.id !== S.hostId ? `<button class="x" data-a="kick" data-v="${p.id}" aria-label="${L(`Remove ${esc(p.name)}`, `${esc(p.name)} 님 빼기`)}">×</button>` : ""}</div>`).join("")}</div>
     <div class="card">${settingsBlock(S.mode, set, host)}</div>
-    <div class="faint small center">${host ? "The music plays from your phone. Turn it up!" : `The music plays from ${esc(nm(S.hostId))}'s phone.`}</div>
+    <div class="faint small center">${host ? L("The music plays from your phone. Turn it up!", "음악은 이 폰에서 나와요. 소리를 키우세요!") : L(`The music plays from ${esc(nm(S.hostId))}'s phone.`, `음악은 ${esc(nm(S.hostId))} 님 폰에서 나와요.`)}</div>
     <div class="bottom">
-      ${tooMany ? `<div class="err">${m.name} supports up to ${m.max} players. Remove someone or pick another game.</div>` : ""}
+      ${tooMany ? `<div class="err">${L(`${m.name} supports up to ${m.max} players. Remove someone or pick another game.`, `최대 ${m.max}명까지 할 수 있어요. 인원을 줄이거나 다른 게임을 고르세요.`)}</div>` : ""}
       ${host ? `<button class="cta" data-a="start" ${enough && !tooMany ? "" : "disabled"}>Start ${m.name}</button>`
-             : wait(`Waiting for ${esc(nm(S.hostId))} to start`)}
+             : wait(L(`Waiting for ${esc(nm(S.hostId))} to start`, `${esc(nm(S.hostId))} 님이 시작하길 기다리는 중`))}
     </div>
+  ${langRow()}
   </section>`;
 }
 
 /* ---------- SPLIT SECOND ---------- */
-const stageRow = g => `<div class="stage">${[1, 2, 3].map(s => `<span class="${s === g.stage ? "on" : s < g.stage ? "past" : ""}">${s} sec</span>`).join("")}</div>`;
+const stageRow = g => `<div class="stage">${[1, 2, 3].map(s => `<span class="${s === g.stage ? "on" : s < g.stage ? "past" : ""}">${L(`${s} sec`, `${s}초`)}</span>`).join("")}</div>`;
 function guessForm(g, pid) {
-  const d = U.drafts, more = g.stage < 3 ? `Wait for ${g.stage + 1} seconds` : "No idea";
+  const d = U.drafts, more = g.stage < 3 ? L(`Wait for ${g.stage + 1} seconds`, `${g.stage + 1}초까지 듣기`) : L("No idea", "모르겠어요");
   return `<div class="card gform">
-    <div class="row"><span class="eyebrow grow">${ROLE === "pass" ? esc(nm(pid)) + "'s guess" : "Your guess"}</span><span class="pill">×${MULT[g.stage]} if right</span></div>
-    <input class="inp" id="g-a" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Artist" value="${esc(d["g-a"] || "")}" enterkeyhint="next">
-    <input class="inp" id="g-t" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Song title" value="${esc(d["g-t"] || "")}" enterkeyhint="next">
-    <div class="row"><input class="inp yr" id="g-y" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Year" value="${esc(d["g-y"] || "")}" enterkeyhint="done">
-      <span class="faint small grow">Leave blank what you don't know.</span></div>
+    <div class="row"><span class="eyebrow grow">${ROLE === "pass" ? L(esc(nm(pid)) + "'s guess", esc(nm(pid)) + " 님의 답") : L("Your guess", "내 답")}</span><span class="pill">${L(`×${MULT[g.stage]} if right`, `맞히면 ×${MULT[g.stage]}`)}</span></div>
+    <input class="inp" id="g-a" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="${L(`Artist`, `가수`)}" value="${esc(d["g-a"] || "")}" enterkeyhint="next">
+    <input class="inp" id="g-t" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="${L(`Song title`, `노래 제목`)}" value="${esc(d["g-t"] || "")}" enterkeyhint="next">
+    <div class="row"><input class="inp yr" id="g-y" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="${L(`Year`, `연도`)}" value="${esc(d["g-y"] || "")}" enterkeyhint="done">
+      <span class="faint small grow">${L(`Leave blank what you don't know.`, `모르는 칸은 비워 두세요.`)}</span></div>
     <div class="row"><button class="cta alt grow" data-a="ssMore" data-v="${pid}" style="padding:15px 10px;font-size:15px">${more}</button>
-      <button class="cta grow" data-a="ssGuess" data-v="${pid}" style="padding:15px 10px;font-size:17px">Lock in</button></div>
+      <button class="cta grow" data-a="ssGuess" data-v="${pid}" style="padding:15px 10px;font-size:17px">${L(`Lock in`, `제출`)}</button></div>
   </div>`;
 }
 function statusChips(g) {
@@ -1941,25 +2751,25 @@ function statusChips(g) {
 function splitView() {
   const g = S.g, song = curSong(g), dev = isHostDevice();
   const lead = g.roster.slice().sort((a, b) => (g.score[b] || 0) - (g.score[a] || 0));
-  let h = topbar(`Song ${g.n}/${g.songs} · ${DECKS[g.deck].short}`) + scoreStrip(lead, p => half(g.score[p] || 0));
+  let h = topbar(L(`Song ${g.n}/${g.songs} · ${DECKS[g.deck].short}`, `노래 ${g.n}/${g.songs} · ${DECKS[g.deck].short}`)) + scoreStrip(lead, p => half(g.score[p] || 0));
   if (g.phase === "guess") {
     h += stageRow(g);
-    const label = `${g.stage} second${g.stage > 1 ? "s" : ""}`;
-    if (!inGame()) return h + (dev ? playBtn("ssPlay", label, "Play", g.played > 0) : "") + spectator();
+    const label = L(`${g.stage} second${g.stage > 1 ? "s" : ""}`, `${g.stage}초`);
+    if (!inGame()) return h + (dev ? playBtn("ssPlay", label, L("Play", "재생"), g.played > 0) : "") + spectator();
     if (ROLE === "pass") {
-      if (!g.played) return h + playBtn("ssPlay", label, "Everyone listen") + hint(g.stage === 1 ? "One second of a big hit. Ready?" : `Nobody's sure yet. Here's <b>${label}</b> from a different part of the song.`);
+      if (!g.played) return h + playBtn("ssPlay", label, L("Everyone listen", "모두 들어 보세요")) + hint(g.stage === 1 ? L("One second of a big hit. Ready?", "히트곡을 딱 1초 들려드려요. 준비됐나요?") : L(`Nobody's sure yet. Here's <b>${label}</b> from a different part of the song.`, `아직 아무도 모르네요. 이번에는 다른 부분을 <b>${label}</b> 들어 보세요.`));
       const next = g.roster.find(p => !g.ans[p] && !g.more[p]);
-      if (!U.peek) return h + handoff(nm(next), "Pass the phone to", "Everyone else, keep your guesses to yourself!")
-        + `<div class="bottom"><button class="cta" data-a="peek">I'm ${esc(nm(next))}</button>${playBtn("ssPlay", "Play it again", "", true)}${statusChips(g)}</div>`;
-      return h + guessForm(g, next) + playBtn("ssPlay", "Play it again", "", true);
+      if (!U.peek) return h + handoff(nm(next), L("Pass the phone to", "폰을 넘겨주세요"), L("Everyone else, keep your guesses to yourself!", "나머지는 답을 말하지 마세요!"))
+        + `<div class="bottom"><button class="cta" data-a="peek">${L(`I'm ${esc(nm(next))}`, `${esc(nm(next))} 본인이에요`)}</button>${playBtn("ssPlay", L("Play it again", "다시 듣기"), "", true)}${statusChips(g)}</div>`;
+      return h + guessForm(g, next) + playBtn("ssPlay", L("Play it again", "다시 듣기"), "", true);
     }
     // a room: the host's phone plays the music, everyone answers on their own phone
-    if (dev) h += playBtn("ssPlay", label, g.played ? "Play again" : "Everyone listen", g.played > 0);
-    if (!g.played) return h + (dev ? hint(g.stage === 1 ? "Play the first second when everyone's listening." : `Nobody's sure yet. Play <b>${label}</b> from another part of the song.`)
-      : wait(`Listen to ${esc(nm(S.hostId))}'s phone`)) + statusChips(g);
+    if (dev) h += playBtn("ssPlay", label, g.played ? L("Play again", "다시 듣기") : L("Everyone listen", "모두 들어 보세요"), g.played > 0);
+    if (!g.played) return h + (dev ? hint(g.stage === 1 ? L("Play the first second when everyone's listening.", "모두 준비되면 첫 1초를 틀어 주세요.") : L(`Nobody's sure yet. Play <b>${label}</b> from another part of the song.`, `아직 아무도 모르네요. 다른 부분을 <b>${label}</b> 틀어 주세요.`))
+      : wait(L(`Listen to ${esc(nm(S.hostId))}'s phone`, `${esc(nm(S.hostId))} 님 폰에서 나오는 노래를 들으세요`))) + statusChips(g);
     const a = g.ans[ME];
-    if (a) h += `<div class="banner neutral"><span class="big">Locked in</span>after ${a.at} second${a.at > 1 ? "s" : ""}</div>`;
-    else if (g.more[ME]) h += wait(`Waiting to hear ${g.stage + 1} seconds`);
+    if (a) h += `<div class="banner neutral">${L(`<span class="big">Locked in</span>after ${a.at} second${a.at > 1 ? "s" : ""}`, `<span class="big">제출 완료</span>${a.at}초 듣고 제출`)}</div>`;
+    else if (g.more[ME]) h += wait(L(`Waiting to hear ${g.stage + 1} seconds`, `${g.stage + 1}초를 들으려고 기다리는 중`));
     else h += guessForm(g, ME);
     return h + statusChips(g);
   }
@@ -1968,78 +2778,78 @@ function splitView() {
   h += songCard(song, g.vid);
   h += `<div class="res">${g.roster.map(p => {
     const a = g.ans[p], m = g.marks[p] || {}, pts = ssPts(g, p);
-    if (!a || a.none) return `<div class="rw"><div class="hd"><span class="nm">${esc(nm(p))}</span><span class="at">no guess</span><b>0</b></div></div>`;
+    if (!a || a.none) return `<div class="rw"><div class="hd"><span class="nm">${esc(nm(p))}</span><span class="at">${L(`no guess`, `답 없음`)}</span><b>0</b></div></div>`;
     const mk = (k, txt, cls) => host
-      ? `<button class="mk ${cls}" data-a="ssMark" data-v="${p}" data-k="${k}" aria-label="Change mark"><span>${txt}</span></button>`
+      ? `<button class="mk ${cls}" data-a="ssMark" data-v="${p}" data-k="${k}" aria-label="${L(`Change mark`, `채점 바꾸기`)}"><span>${txt}</span></button>`
       : `<span class="mk ${cls}"><span>${txt}</span></span>`;
     const tick = ok => ok ? "✓" : "✗";
-    return `<div class="rw"><div class="hd"><span class="nm">${esc(nm(p))}</span><span class="at">at ${a.at}s ×${MULT[a.at]}</span><b>+${half(pts)}</b></div>
+    return `<div class="rw"><div class="hd"><span class="nm">${esc(nm(p))}</span><span class="at">${L(`at ${a.at}s ×${MULT[a.at]}`, `${a.at}초 ×${MULT[a.at]}`)}</span><b>+${half(pts)}</b></div>
       <div class="mks">${mk("a", `${tick(m.a)} ${a.a ? esc(a.a) : "—"}`, a.a ? (m.a ? "ok" : "") : (m.a ? "ok" : "none"))}
       ${mk("t", `${tick(m.t)} ${a.t ? esc(a.t) : "—"}`, a.t ? (m.t ? "ok" : "") : (m.t ? "ok" : "none"))}
       ${mk("y", `${m.y === 1 ? "✓" : m.y ? "½" : "✗"} ${a.y ? esc(a.y) : "—"}`, m.y === 1 ? "ok" : m.y ? "half" : a.y ? "" : "none")}</div></div>`;
   }).join("")}</div>`;
-  if (host) h += `<div class="faint small center">Tap a guess to mark it right or wrong if the checker got it wrong.</div>`;
+  if (host) h += `<div class="faint small center">${L(`Tap a guess to mark it right or wrong if the checker got it wrong.`, `채점이 틀렸으면 답을 눌러 고치세요.`)}</div>`;
   const last = g.n >= g.songs || g.qi + 1 >= g.q.length;
-  if (host) h += `<div class="bottom">${dev ? `<div class="linkrow"><button class="link" data-a="hearMore">▶ Play the chorus</button><button class="link" data-a="fixClips">Clips sounded off?</button></div>` : ""}
-    <button class="cta" data-a="ssNext">${last ? "See the winner" : "Next song"}</button></div>`;
-  else h += wait(`${esc(nm(S.hostId))} will start the next song`);
+  if (host) h += `<div class="bottom">${dev ? `<div class="linkrow"><button class="link" data-a="hearMore">${L(`▶ Play the chorus`, `▶ 후렴 듣기`)}</button><button class="link" data-a="fixClips">${L(`Clips sounded off?`, `듣는 구간이 이상했나요?`)}</button></div>` : ""}
+    <button class="cta" data-a="ssNext">${last ? L("See the winner", "우승자 보기") : L("Next song", "다음 노래")}</button></div>`;
+  else h += wait(L(`${esc(nm(S.hostId))} will start the next song`, `${esc(nm(S.hostId))} 님이 다음 노래로 넘길 거예요`));
   return h;
 }
 
 /* ---------- TIMELINE ---------- */
 function tlList(g, p, placing, mark) {
-  const L = lineSongs(g, p);
-  let rows = `<div class="end">▲ Earlier</div>`;
-  const gap = i => placing ? `<button class="gap" data-a="tlPlace" data-v="${i}">＋ Here</button>` : "";
-  const newRow = (s, ok) => `<div class="slot new ${ok ? "ok" : "bad"}"><span class="nm">${esc(s.t)}<small>${esc(s.a)}</small></span><span class="val">${s.y}</span></div>`;
-  L.forEach((s, i) => {
+  const line = lineSongs(g, p);
+  let rows = `<div class="end">${L(`▲ Earlier`, `▲ 옛날 노래`)}</div>`;
+  const gap = i => placing ? `<button class="gap" data-a="tlPlace" data-v="${i}">${L(`＋ Here`, `＋ 여기`)}</button>` : "";
+  const newRow = (s, ok) => `<div class="slot new ${ok ? "ok" : "bad"}"><span class="nm">${esc(showT(s))}<small>${esc(showA(s))}</small></span><span class="val">${s.y}</span></div>`;
+  line.forEach((s, i) => {
     rows += gap(i);
     if (mark && mark.pos === i) rows += newRow(mark.song, mark.ok);
-    rows += `<div class="slot"><span class="nm">${esc(s.t)}<small>${esc(s.a)}</small></span><span class="val">${s.y}</span></div>`;
+    rows += `<div class="slot"><span class="nm">${esc(showT(s))}<small>${esc(showA(s))}</small></span><span class="val">${s.y}</span></div>`;
   });
-  rows += gap(L.length);
-  if (mark && mark.pos === L.length) rows += newRow(mark.song, mark.ok);
-  rows += `<div class="end">▼ Later</div>`;
+  rows += gap(line.length);
+  if (mark && mark.pos === line.length) rows += newRow(mark.song, mark.ok);
+  rows += `<div class="end">${L(`▼ Later`, `▼ 최신 노래`)}</div>`;
   return `<div class="order tl">${rows}</div>`;
 }
 function timelineView() {
   const g = S.g, cur = tlPid(g), song = curSong(g), dev = isHostDevice();
   const me = ROLE !== "pass" && cur === ME;
-  let h = topbar(`First to ${g.goal} · ${DECKS[g.deck].short}`)
+  let h = topbar(L(`First to ${g.goal} · ${DECKS[g.deck].short}`, `목표 ${g.goal}장 · ${DECKS[g.deck].short}`))
     + scoreStrip(g.roster, p => `${(g.lines[p] || []).length}${g.tokens[p] ? ` <span class="tokens">★${g.tokens[p]}</span>` : ""}`, cur);
-  const who = me ? "Your" : esc(nm(cur)) + "'s";
-  h += `<div class="capbar"><span class="crown" aria-hidden="true">🎧</span><div class="grow"><div class="eyebrow">${who} turn</div><div class="capname">${me ? "You" : esc(nm(cur))}</div></div></div>`;
+  const who = me ? L("Your", "내") : esc(nm(cur)) + L("'s", " 님");
+  h += `<div class="capbar"><span class="crown" aria-hidden="true">🎧</span><div class="grow"><div class="eyebrow">${L(`${who} turn`, `${who} 차례`)}</div><div class="capname">${me ? L("You", "나") : esc(nm(cur))}</div></div></div>`;
   if (g.phase === "listen") {
-    if (dev) h += playBtn("tlPlay", `${TL_CLIP} seconds`, g.played ? "Play again" : "Everyone listen", g.played > 0);
+    if (dev) h += playBtn("tlPlay", L(`${TL_CLIP} seconds`, `${TL_CLIP}초`), g.played ? L("Play again", "다시 듣기") : L("Everyone listen", "모두 들어 보세요"), g.played > 0);
     if (!g.played) {
-      h += dev ? hint(me ? "Play the song, then put it in your timeline." : `Play the song, then <b>${esc(nm(cur))}</b> puts it in their timeline.`) : wait(`Listen to ${esc(nm(S.hostId))}'s phone`);
+      h += dev ? hint(me ? L("Play the song, then put it in your timeline.", "노래를 튼 다음 내 타임라인에 넣으세요.") : L(`Play the song, then <b>${esc(nm(cur))}</b> puts it in their timeline.`, `노래를 틀어 주세요. <b>${esc(nm(cur))}</b> 님이 타임라인에 넣을 차례예요.`)) : wait(L(`Listen to ${esc(nm(S.hostId))}'s phone`, `${esc(nm(S.hostId))} 님 폰에서 나오는 노래를 들으세요`));
       return h + tlList(g, cur, false);
     }
     if (mine(cur) && inGame()) {
       const d = U.drafts;
-      h += hint(`Where does it go? Name it too for a <b class="tokens">★</b> (optional).`);
-      h += `<div class="row"><input class="inp" id="tl-a" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Artist" value="${esc(d["tl-a"] || "")}">
-        <input class="inp" id="tl-t" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Song" value="${esc(d["tl-t"] || "")}"></div>`;
+      h += hint(L(`Where does it go? Name it too for a <b class="tokens">★</b> (optional).`, `어디에 들어갈까요? 가수와 제목도 맞히면 <b class="tokens">★</b>을 받아요. 안 적어도 돼요.`));
+      h += `<div class="row"><input class="inp" id="tl-a" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="${L(`Artist`, `가수`)}" value="${esc(d["tl-a"] || "")}">
+        <input class="inp" id="tl-t" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="${L(`Song`, `제목`)}" value="${esc(d["tl-t"] || "")}"></div>`;
       h += tlList(g, cur, true);
-      if (g.tokens[cur] > 0) h += `<div class="bottom"><button class="cta alt" data-a="tlSkip">Spend a ★ to skip this song</button></div>`;
+      if (g.tokens[cur] > 0) h += `<div class="bottom"><button class="cta alt" data-a="tlSkip">${L(`Spend a ★ to skip this song`, `★ 하나 쓰고 이 노래 넘기기`)}</button></div>`;
       return h;
     }
-    return h + wait(`${esc(nm(cur))} is placing the song`) + tlList(g, cur, false);
+    return h + wait(L(`${esc(nm(cur))} is placing the song`, `${esc(nm(cur))} 님이 자리를 고르는 중`)) + tlList(g, cur, false);
   }
   // reveal
   const host = ROLE === "pass" || ROLE === "host";
   h += songCard(song, g.vid);
-  h += `<div class="banner ${g.ok ? "good" : "bad"}"><span class="big">${g.ok ? "Right spot!" : "Not quite"}</span>${g.ok ? "The card goes in the timeline." : `It's from ${song.y}, so the card is gone.`}</div>`;
+  h += `<div class="banner ${g.ok ? "good" : "bad"}"><span class="big">${g.ok ? L("Right spot!", "맞았어요!") : L("Not quite", "아쉬워요")}</span>${g.ok ? L("The card goes in the timeline.", "카드가 타임라인에 들어가요.") : L(`It's from ${song.y}, so the card is gone.`, `${song.y}년 노래예요. 카드를 잃었어요.`)}</div>`;
   if (g.guess.a || g.guess.t) {
     const txt = `${g.named ? "✓" : "✗"} ${esc(g.guess.a || "—")} · ${esc(g.guess.t || "—")}`;
-    h += `<div class="row" style="justify-content:center">${host ? `<button class="mk ${g.named ? "ok" : ""}" data-a="tlMark" aria-label="Change mark"><span>${txt}</span></button>` : `<span class="mk ${g.named ? "ok" : ""}"><span>${txt}</span></span>`}
-      <span class="small ${g.named ? "tokens" : "faint"}">${g.named ? "+1 ★" : "no ★"}</span></div>`;
+    h += `<div class="row" style="justify-content:center">${host ? `<button class="mk ${g.named ? "ok" : ""}" data-a="tlMark" aria-label="${L(`Change mark`, `채점 바꾸기`)}"><span>${txt}</span></button>` : `<span class="mk ${g.named ? "ok" : ""}"><span>${txt}</span></span>`}
+      <span class="small ${g.named ? "tokens" : "faint"}">${g.named ? "+1 ★" : L("no ★", "★ 없음")}</span></div>`;
   }
   h += tlList(g, cur, false, { pos: g.pos, song, ok: g.ok });
   const willWin = g.ok && (g.lines[cur] || []).length + 1 >= g.goal;
-  if (host || mine(cur)) h += `<div class="bottom">${dev ? `<div class="linkrow"><button class="link" data-a="hearMore">▶ Play the chorus</button><button class="link" data-a="fixClips">Clip sounded off?</button></div>` : ""}
-    <button class="cta" data-a="tlNext">${willWin ? "See the winner" : "Next turn"}</button></div>`;
-  else h += wait(`Next up: ${esc(nm(g.roster[(g.at + 1) % g.roster.length]))}`);
+  if (host || mine(cur)) h += `<div class="bottom">${dev ? `<div class="linkrow"><button class="link" data-a="hearMore">${L(`▶ Play the chorus`, `▶ 후렴 듣기`)}</button><button class="link" data-a="fixClips">${L(`Clip sounded off?`, `듣는 구간이 이상했나요?`)}</button></div>` : ""}
+    <button class="cta" data-a="tlNext">${willWin ? L("See the winner", "우승자 보기") : L("Next turn", "다음 차례")}</button></div>`;
+  else h += wait(L(`Next up: ${esc(nm(g.roster[(g.at + 1) % g.roster.length]))}`, `다음 차례: ${esc(nm(g.roster[(g.at + 1) % g.roster.length]))} 님`));
   return h;
 }
 
@@ -2050,13 +2860,13 @@ function overView() {
   if (g.type === "split") {
     const ids = g.roster.slice().sort((a, b) => (g.score[b] || 0) - (g.score[a] || 0));
     const top = ids.length ? g.score[ids[0]] || 0 : 0, winners = ids.filter(p => (g.score[p] || 0) === top);
-    head = ids.length === 1 ? `${half(top)} points` : winners.length > 1 ? "It's a tie!" : `${nm(winners[0])} wins!`;
-    sub = ids.length === 1 ? `${g.got[ids[0]] || 0} of ${g.songs} songs scored` : winners.length > 1 ? winners.map(nm).join(" & ") + ` on ${half(top)}` : `${half(top)} points from ${g.songs} songs`;
+    head = ids.length === 1 ? L(`${half(top)} points`, `${half(top)}점`) : winners.length > 1 ? L("It's a tie!", "비겼어요!") : L(`${nm(winners[0])} wins!`, `${nm(winners[0])} 승리!`);
+    sub = ids.length === 1 ? L(`${g.got[ids[0]] || 0} of ${g.songs} songs scored`, `${g.songs}곡 중 ${g.got[ids[0]] || 0}곡에서 점수를 냈어요`) : winners.length > 1 ? L(winners.map(nm).join(" & ") + ` on ${half(top)}`, winners.map(nm).join(", ") + ` ${half(top)}점`) : L(`${half(top)} points from ${g.songs} songs`, `${g.songs}곡에서 ${half(top)}점`);
     list = ids.map((p, i) => `<div class="slot"><span class="n">${i + 1}</span><span class="nm">${esc(nm(p))}</span><span class="val">${half(g.score[p] || 0)}</span></div>`).join("");
   } else {
     const ids = g.roster.slice().sort((a, b) => (g.lines[b] || []).length - (g.lines[a] || []).length || (g.tokens[b] || 0) - (g.tokens[a] || 0));
-    head = g.winner && player(g.winner) ? (g.roster.length === 1 ? "Timeline complete!" : `${nm(g.winner)} wins!`) : "Out of songs!";
-    sub = g.winner ? `${g.goal} cards in ${g.turns} turns` : "Most cards wins";
+    head = g.winner && player(g.winner) ? (g.roster.length === 1 ? L("Timeline complete!", "타임라인 완성!") : L(`${nm(g.winner)} wins!`, `${nm(g.winner)} 승리!`)) : L("Out of songs!", "노래가 다 떨어졌어요!");
+    sub = g.winner ? L(`${g.goal} cards in ${g.turns} turns`, `${g.turns}번 만에 카드 ${g.goal}장`) : L("Most cards wins", "카드가 가장 많은 사람이 이겨요");
     list = ids.map((p, i) => `<div class="slot"><span class="n">${i + 1}</span><span class="nm">${esc(nm(p))}</span><span class="val">${(g.lines[p] || []).length} 🃏</span></div>`).join("");
   }
   const host = isHostDevice();
@@ -2065,11 +2875,12 @@ function overView() {
     <div class="banner good"><span class="big">${esc(head)}</span>${esc(sub)}</div>
     <div class="stand">${list}</div>
     <div class="bottom">
-      ${host ? `<button class="cta" data-a="again">Play ${m.name} again</button>
-                <button class="cta alt" data-a="${ROLE === "pass" ? "changeGame" : "lobby"}">${ROLE === "pass" ? "Pick another game" : "Back to the lobby"}</button>`
-             : wait(`Waiting for ${esc(nm(S.hostId))} to pick what's next`)}
-      ${ROLE === "guest" ? `<button class="link" data-a="leave">Leave room</button>` : ""}
+      ${host ? `<button class="cta" data-a="again">${L(`Play ${m.name} again`, `한 판 더`)}</button>
+                <button class="cta alt" data-a="${ROLE === "pass" ? "changeGame" : "lobby"}">${ROLE === "pass" ? L("Pick another game", "다른 게임 고르기") : L("Back to the lobby", "대기실로")}</button>`
+             : wait(L(`Waiting for ${esc(nm(S.hostId))} to pick what's next`, `${esc(nm(S.hostId))} 님이 다음 게임을 고르는 중`))}
+      ${ROLE === "guest" ? `<button class="link" data-a="leave">${L(`Leave room`, `방 나가기`)}</button>` : ""}
     </div>
+  ${langRow()}
   </section>`;
 }
 
@@ -2080,49 +2891,51 @@ function sheetView() {
   if (s.k === "rules") {
     const k = s.mode;
     inner = `<div class="row"><div class="display grow" style="font-size:34px;color:${MODES[k].color}">${MODES[k].name}</div></div>
-      ${rulesBlock(k)}<button class="cta" data-a="close">Got it</button>`;
+      ${rulesBlock(k)}<button class="cta" data-a="close">${L(`Got it`, `알겠어요`)}</button>`;
   } else if (s.k === "menu") {
     const off = ROLE === "host" && S && S.g && S.stage === "play" ? S.g.roster.filter(p => p !== ME) : [];
-    inner = `<div class="eyebrow">Menu</div>
-      <button class="cta alt" data-a="rules">How to play ${MODES[S.mode].name}</button>
-      ${S.play === "room" ? `<button class="cta alt" data-a="share">Share invite link (${esc(S.code)})</button>` : ""}
-      ${off.length ? `<div class="eyebrow">Remove a player from this game</div><div class="chips">${off.map(p => `<button class="chip" data-a="drop" data-v="${p}">${online(p) ? "" : "⚪ "}${esc(nm(p))}</button>`).join("")}</div>` : ""}
-      ${ROLE === "pass" ? `<button class="cta alt" data-a="endPass">End game</button>` : ""}
-      ${ROLE === "host" ? `<button class="cta alt" data-a="lobby">End game, back to lobby</button><button class="cta alt" data-a="closeRoom">Close the room</button>` : ""}
-      ${ROLE === "guest" ? `<button class="cta alt" data-a="leave">Leave room</button>` : ""}
-      <button class="link" data-a="close">Close</button>`;
+    inner = `<div class="eyebrow">${L(`Menu`, `메뉴`)}</div>
+      <button class="cta alt" data-a="rules">${L(`How to play ${MODES[S.mode].name}`, `게임 방법`)}</button>
+      ${S.play === "room" ? `<button class="cta alt" data-a="share">${L(`Share invite link (${esc(S.code)})`, `초대 링크 보내기 (${esc(S.code)})`)}</button>` : ""}
+      ${off.length ? `<div class="eyebrow">${L(`Remove a player from this game`, `이번 게임에서 내보내기`)}</div><div class="chips">${off.map(p => `<button class="chip" data-a="drop" data-v="${p}">${online(p) ? "" : "⚪ "}${esc(nm(p))}</button>`).join("")}</div>` : ""}
+      ${ROLE === "pass" ? `<button class="cta alt" data-a="endPass">${L(`End game`, `게임 끝내기`)}</button>` : ""}
+      ${ROLE === "host" ? `<button class="cta alt" data-a="lobby">${L(`End game, back to lobby`, `게임 끝내고 대기실로`)}</button><button class="cta alt" data-a="closeRoom">${L(`Close the room`, `방 닫기`)}</button>` : ""}
+      ${ROLE === "guest" ? `<button class="cta alt" data-a="leave">${L(`Leave room`, `방 나가기`)}</button>` : ""}
+      ${langRow()}
+      <button class="link" data-a="close">${L(`Close`, `닫기`)}</button>`;
   } else if (s.k === "modes") {
-    inner = `<div class="eyebrow">Pick a game</div><div class="modes">${Object.keys(MODES).map(k => modeCard(k).replace('data-a="pick"', 'data-a="setMode"')).join("")}</div>
-      <button class="link" data-a="close">Cancel</button>`;
+    inner = `<div class="eyebrow">${L(`Pick a game`, `게임 고르기`)}</div><div class="modes">${Object.keys(MODES).map(k => modeCard(k).replace('data-a="pick"', 'data-a="setMode"')).join("")}</div>
+      <button class="link" data-a="close">${L(`Cancel`, `취소`)}</button>`;
   } else if (s.k === "ask") {
     inner = `<div class="q" style="font-size:22px;font-weight:800">${esc(s.text)}</div>
       <button class="cta" data-a="${s.then}" ${s.v ? `data-v="${esc(s.v)}"` : ""}>${esc(s.yes)}</button>
-      <button class="cta alt" data-a="close">Cancel</button>`;
+      <button class="cta alt" data-a="close">${L(`Cancel`, `취소`)}</button>`;
   } else if (s.k === "settings") {
     const fixes = Object.keys(store.get("earworm-times", {})).length, bad = store.get("earworm-bad", []).length;
-    inner = `<div class="display" style="font-size:30px">YouTube settings</div>
-      <div class="note">Earworm plays songs through YouTube on the phone that runs the game. A <b>YouTube Data API key</b> is optional: with one, Earworm checks each video and finds another upload when a song won't play, and it can play the songs that don't have a video saved yet.</div>
-      <div class="field"><label for="ytkey">API key</label><input class="inp" id="ytkey" autocomplete="off" spellcheck="false" placeholder="AIza…" value="${esc(U.drafts.ytkey ?? U.key)}"></div>
-      <div class="note">Saved on this phone only, never in the page. In Google Cloud, restrict the key to your website's address so nobody else can use it.</div>
-      <button class="cta" data-a="saveKey">Save</button>
+    inner = `<div class="display" style="font-size:30px">${L(`YouTube settings`, `유튜브 설정`)}</div>
+      <div class="note">${L(`Earworm plays songs through YouTube on the phone that runs the game. A <b>YouTube Data API key</b> is optional: with one, Earworm checks each video and finds another upload when a song won't play, and it can play the songs that don't have a video saved yet.`, `Earworm은 게임을 진행하는 폰에서 유튜브로 노래를 틀어요. <b>YouTube Data API 키</b>는 없어도 돼요. 키를 넣으면 재생이 안 되는 노래는 다른 영상을 찾아 주고, 아직 영상이 없는 노래도 들을 수 있어요.`)}</div>
+      <div class="field"><label for="ytkey">${L(`API key`, `API 키`)}</label><input class="inp" id="ytkey" autocomplete="off" spellcheck="false" placeholder="AIza…" value="${esc(U.drafts.ytkey ?? U.key)}"></div>
+      <div class="note">${L(`Saved on this phone only, never in the page. In Google Cloud, restrict the key to your website's address so nobody else can use it.`, `키는 이 폰에만 저장돼요. 다른 사람이 쓰지 못하게 Google Cloud에서 내 웹사이트 주소로 사용을 제한하세요.`)}</div>
+      <button class="cta" data-a="saveKey">${L(`Save`, `저장`)}</button>
       <hr class="sep">
-      <div class="row"><span class="grow note">Clip times you've fixed: <b>${fixes}</b></span><button class="ghost" data-a="copyFixes" ${fixes ? "" : "disabled"}>Copy</button></div>
-      <div class="row"><span class="grow note">Songs that wouldn't play: <b>${bad}</b></span><button class="ghost" data-a="resetBad" ${bad ? "" : "disabled"}>Try again</button></div>
-      <button class="link" data-a="close">Close</button>`;
+      <div class="row"><span class="grow note">${L(`Clip times you've fixed: <b>${fixes}</b>`, `직접 고친 구간: <b>${fixes}</b>개`)}</span><button class="ghost" data-a="copyFixes" ${fixes ? "" : "disabled"}>${L(`Copy`, `복사`)}</button></div>
+      <div class="row"><span class="grow note">${L(`Songs that wouldn't play: <b>${bad}</b>`, `재생이 안 된 노래: <b>${bad}</b>곡`)}</span><button class="ghost" data-a="resetBad" ${bad ? "" : "disabled"}>${L(`Try again`, `다시 시도`)}</button></div>
+      ${langRow()}
+      <button class="link" data-a="close">${L(`Close`, `닫기`)}</button>`;
   } else if (s.k === "fix") {
     const g = S && S.g; if (!g) return "";
     const song = curSong(g), key = curKey(g), c = clipsFor(song, key);
     const rows = (g.type === "split" ? [0, 1, 2] : [0]).map(i => {
       const len = g.type === "split" ? i + 1 : TL_CLIP;
-      return `<div class="fixrow"><span class="eyebrow">${len} sec</span><span class="tm">${mmss(c[i])}</span>
+      return `<div class="fixrow"><span class="eyebrow">${L(`${len} sec`, `${len}초`)}</span><span class="tm">${mmss(c[i])}</span>
         <span class="btns"><button class="ghost" data-a="nudgeClip" data-v="${i}:-5">−5</button><button class="ghost" data-a="nudgeClip" data-v="${i}:-1">−1</button>
         <button class="ghost" data-a="nudgeClip" data-v="${i}:1">+1</button><button class="ghost" data-a="nudgeClip" data-v="${i}:5">+5</button>
-        <button class="ghost on" data-a="testClip" data-v="${i}" aria-label="Play this clip">▶</button></span></div>`;
+        <button class="ghost on" data-a="testClip" data-v="${i}" aria-label="${L(`Play this clip`, `이 구간 듣기`)}">▶</button></span></div>`;
     }).join("");
-    inner = `<div class="display" style="font-size:28px">Fix the clips</div>
-      <div class="note">${esc(song.t)} · ${esc(song.a)}. Move where each clip starts, tap ▶ to check it, and it's saved on this phone for next time.</div>
+    inner = `<div class="display" style="font-size:28px">${L(`Fix the clips`, `듣는 구간 고치기`)}</div>
+      <div class="note">${L(`${esc(showT(song))} · ${esc(showA(song))}. Move where each clip starts, tap ▶ to check it, and it's saved on this phone for next time.`, `${esc(showT(song))} · ${esc(showA(song))}. 시작 지점을 옮기고 ▶를 눌러 확인하세요. 이 폰에 저장돼서 다음에도 그대로 나와요.`)}</div>
       ${rows}
-      <div class="row"><button class="ghost" data-a="resetClip">Reset</button><span class="grow"></span><button class="cta" data-a="close" style="width:auto;padding:14px 24px">Done</button></div>`;
+      <div class="row"><button class="ghost" data-a="resetClip">${L(`Reset`, `되돌리기`)}</button><span class="grow"></span><button class="cta" data-a="close" style="width:auto;padding:14px 24px">${L(`Done`, `완료`)}</button></div>`;
   }
   return `<div class="sheet" data-a="scrim"><div class="in" role="dialog" aria-modal="true">${inner}</div></div>`;
 }
@@ -2135,8 +2948,28 @@ function view() {
   const v = { split: splitView, timeline: timelineView }[S.mode]();
   return `<section class="screen">${v}</section>`;
 }
+/* Korean typing: a redraw replaces the input box, which would cut a syllable off half-typed.
+   While someone is mid-syllable, hold redraws that come from other phones for a moment. */
+const Ime = {
+  on: false, last: 0, since: 0, timer: 0,
+  hold(redraw) {
+    const el = document.activeElement, now = Date.now();
+    if (!el || el.tagName !== "INPUT" || !/[\u3131-\u318e\uac00-\ud7a3]/.test(el.value) || !(this.on || now - this.last < 1000)) { this.since = 0; return false; }
+    if (!this.since) this.since = now;
+    if (now - this.since > 5000) { this.since = 0; return false; }
+    clearTimeout(this.timer); this.timer = setTimeout(redraw, 250);
+    return true;
+  },
+  done() { this.on = false; this.last = 0; this.since = 0; }
+};
+document.addEventListener("compositionstart", () => { Ime.on = true; });
+document.addEventListener("compositionend", () => { Ime.on = false; });
+document.addEventListener("input", () => { Ime.last = Date.now(); }, true);
+document.addEventListener("click", () => Ime.done(), true);
+
 let lastKey = "";
 function render() {
+  if (Ime.hold(render)) return;
   const mode = (S && S.mode) || (U.screen !== "home" && U.screen !== "join" ? U.pick : "") || "";
   document.body.dataset.mode = mode;
   const ae = document.activeElement;
@@ -2186,24 +3019,24 @@ function inviteLink() {
 async function share() {
   const url = inviteLink();
   try {
-    if (navigator.share) { await navigator.share({ title: "Earworm", text: `Join my Earworm room: ${S.code}`, url }); return; }
+    if (navigator.share) { await navigator.share({ title: document.title, text: L(`Join my Earworm room: ${S.code}`, `Earworm 같이 해요! 방 코드: ${S.code}`), url }); return; }
   } catch (e) { if (e && e.name === "AbortError") return; }
-  try { await navigator.clipboard.writeText(url); toast("Invite link copied"); }
-  catch (e) { prompt("Copy this link:", url); }
+  try { await navigator.clipboard.writeText(url); toast(L("Invite link copied", "초대 링크를 복사했어요")); }
+  catch (e) { prompt(L("Copy this link:", "이 링크를 복사하세요:"), url); }
 }
 function addName() {
   const n = cleanName(U.drafts.newname);
   if (!n) return;
-  if (U.pp.some(p => p.name.toLowerCase() === n.toLowerCase())) { toast(n + " is already playing"); return; }
+  if (U.pp.some(p => p.name.toLowerCase() === n.toLowerCase())) { toast(L(n + " is already playing", n + " 님은 이미 있어요")); return; }
   U.pp.push({ id: uid(), name: n });
   U.drafts.newname = ""; render();
   const el = $("#newname"); if (el) el.focus();
 }
 async function createRoom() {
   const name = cleanName(U.drafts.hostname ?? U.name);
-  if (!name) { U.err = "Enter your name first."; render(); return; }
+  if (!name) { U.err = L("Enter your name first.", "이름을 먼저 입력하세요."); render(); return; }
   U.name = name; store.set("earworm-name", name);
-  U.err = ""; U.net = "Opening a room…"; U.screen = "connecting"; render();
+  U.err = ""; U.net = L("Opening a room…", "방 만드는 중…"); U.screen = "connecting"; render();
   const tok = U.conn = (U.conn || 0) + 1;
   try {
     const code = await hostRoom(newCode());
@@ -2215,7 +3048,7 @@ async function createRoom() {
   } catch (e) { if (tok !== U.conn) return; U.screen = "host"; U.err = e.message; render(); }
 }
 async function doJoin(code, name) {
-  U.err = ""; U.net = `Joining room ${code}…`; U.screen = "connecting"; render();
+  U.err = ""; U.net = L(`Joining room ${code}…`, `${code} 방에 들어가는 중…`); U.screen = "connecting"; render();
   const tok = U.conn = (U.conn || 0) + 1;
   try {
     await joinRoom(code, name);
@@ -2229,8 +3062,8 @@ async function doJoin(code, name) {
 async function resume() {
   const sv = store.get("earworm-save", null); if (!sv) return;
   if (sv.role === "pass") { ROLE = "pass"; ME = null; S = sv.S; render(); return; }
-  if (sv.role === "guest") { U.joinCode = sv.code; return doJoin(sv.code, U.name || "Player"); }
-  U.net = `Reopening room ${sv.S.code}…`; U.screen = "connecting"; render();
+  if (sv.role === "guest") { U.joinCode = sv.code; return doJoin(sv.code, U.name || L("Player", "플레이어")); }
+  U.net = L(`Reopening room ${sv.S.code}…`, `${sv.S.code} 방을 다시 여는 중…`); U.screen = "connecting"; render();
   try {
     await hostRoom(sv.S.code, true);
     ROLE = "host"; ME = sv.me; S = sv.S;
@@ -2240,8 +3073,8 @@ async function resume() {
 }
 function submitGuess(pid) {
   const val = { a: U.drafts["g-a"] || "", t: U.drafts["g-t"] || "", y: U.drafts["g-y"] || "" };
-  if (!val.a.trim() && !val.t.trim() && !val.y.trim()) { toast("Type at least one guess, or wait for more"); return; }
-  if (val.y.trim() && !/^\d{4}$/.test(val.y.trim())) { toast("Years have 4 digits, like 1999"); return; }
+  if (!val.a.trim() && !val.t.trim() && !val.y.trim()) { toast(L("Type at least one guess, or wait for more", "한 칸이라도 적거나, 기다렸다가 더 들으세요")); return; }
+  if (val.y.trim() && !/^\d{4}$/.test(val.y.trim())) { toast(L("Years have 4 digits, like 1999", "연도는 1999처럼 네 자리로 적어 주세요")); return; }
   ["g-a", "g-t", "g-y"].forEach(k => delete U.drafts[k]);
   U.peek = false;
   act({ type: "ssGuess", v: pid, val });
@@ -2261,7 +3094,8 @@ document.addEventListener("input", e => {
   U.drafts[t.id] = t.value;
 });
 document.addEventListener("keydown", e => {
-  if (e.key !== "Enter" || !e.target.id) return;
+  if (e.key !== "Enter" || !e.target.id || e.isComposing) return;   // that Enter only finishes a Korean syllable
+  Ime.done();
   const id = e.target.id;
   if (id === "newname") addName();
   else if (id === "hostname") createRoom();
@@ -2300,8 +3134,8 @@ function handle(a, v, el) {
     case "createRoom": createRoom(); return;
     case "joinRoom": {
       const code = String(U.drafts.joincode ?? U.joinCode).toUpperCase(), name = cleanName(U.drafts.joinname ?? U.name);
-      if (code.length !== 4) { U.err = "Room codes are 4 letters."; render(); return; }
-      if (!name) { U.err = "Enter your name."; render(); return; }
+      if (code.length !== 4) { U.err = L("Room codes are 4 letters.", "방 코드는 알파벳 네 글자예요."); render(); return; }
+      if (!name) { U.err = L("Enter your name.", "이름을 입력하세요."); render(); return; }
       U.joinCode = code; U.name = name; store.set("earworm-name", name);
       doJoin(code, name); return;
     }
@@ -2314,9 +3148,9 @@ function handle(a, v, el) {
     case "settings": U.sheet = { k: "settings" }; render(); return;
     case "close": case "scrim": U.sheet = null; render(); return;
     case "peek": U.peek = true; render(); { const f = $("#g-a"); if (f) f.focus(); } return;
-    case "leave": ask("Leave this room?", "Leave", "yesLeave"); return;
-    case "closeRoom": ask("Close the room for everyone?", "Close room", "yesClose"); return;
-    case "endPass": ask("End this game?", "End game", "yesEnd"); return;
+    case "leave": ask(L("Leave this room?", "방에서 나갈까요?"), L("Leave", "나가기"), "yesLeave"); return;
+    case "closeRoom": ask(L("Close the room for everyone?", "방을 닫을까요? 모두 나가게 돼요."), L("Close room", "방 닫기"), "yesClose"); return;
+    case "endPass": ask(L("End this game?", "게임을 끝낼까요?"), L("End game", "게임 끝내기"), "yesEnd"); return;
     case "yesLeave": case "yesClose": goHome(); return;
     case "yesEnd": { const k = S.mode; goHome(); U.pick = k; U.screen = "mode"; render(); return; }
     case "changeGame": { goHome(); return; }
@@ -2324,14 +3158,14 @@ function handle(a, v, el) {
     /* ---- settings ---- */
     case "saveKey": {
       U.key = String(U.drafts.ytkey ?? U.key).trim(); delete U.drafts.ytkey;
-      store.set("earworm-ytkey", U.key); U.sheet = null; render(); toast(U.key ? "Key saved on this phone" : "Key removed"); return;
+      store.set("earworm-ytkey", U.key); U.sheet = null; render(); toast(U.key ? L("Key saved on this phone", "이 폰에 키를 저장했어요") : L("Key removed", "키를 지웠어요")); return;
     }
     case "copyFixes": {
       const txt = JSON.stringify(store.get("earworm-times", {}), null, 1);
-      navigator.clipboard.writeText(txt).then(() => toast("Copied. Send it over to make the fixes permanent."), () => prompt("Copy this:", txt));
+      navigator.clipboard.writeText(txt).then(() => toast(L("Copied. Send it over to make the fixes permanent.", "복사했어요. 게임 만든 사람에게 보내면 모두에게 적용돼요.")), () => prompt(L("Copy this:", "이 내용을 복사하세요:"), txt));
       return;
     }
-    case "resetBad": store.del("earworm-bad"); store.del("earworm-vid"); render(); toast("Those songs are back in the deck"); return;
+    case "resetBad": store.del("earworm-bad"); store.del("earworm-vid"); render(); toast(L("Those songs are back in the deck", "그 노래들을 다시 넣었어요")); return;
 
     /* ---- music (this phone only) ---- */
     case "ssPlay": {
@@ -2372,7 +3206,7 @@ function handle(a, v, el) {
       delete U.drafts["tl-a"]; delete U.drafts["tl-t"];
       act({ type: "tlPlace", v, val }); scrollTo(0, 0); return;
     }
-    case "drop": ask(`Remove ${nm(v)} from this game?`, "Remove", "yesDrop", v); return;
+    case "drop": ask(L(`Remove ${nm(v)} from this game?`, `${nm(v)} 님을 이번 게임에서 내보낼까요?`), L("Remove", "내보내기"), "yesDrop", v); return;
     case "yesDrop": U.sheet = null; act({ type: "drop", v }); return;
     case "lobby": U.sheet = null; act({ type: "lobby" }); return;
     case "ssNext": case "tlNext":
@@ -2382,6 +3216,10 @@ function handle(a, v, el) {
 }
 
 /* ================= boot ================= */
+// the sound-check box sits outside the redrawn screen, so swap its text by hand
+const paintBox = () => document.querySelectorAll("#ytbox [data-ko]").forEach(el => { el.dataset.en = el.dataset.en || el.textContent; el.textContent = L(el.dataset.en, el.dataset.ko); });
+paintBox();
+langHooks.push(paintBox, render);
 // test hook: lets automated checks read state (harmless in normal play)
 window.__earworm = { get S() { return S; }, get ME() { return ME; }, get ROLE() { return ROLE; }, Tune, SONGS, matchList, autoMark, makeQueue };
 render();

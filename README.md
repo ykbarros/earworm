@@ -7,6 +7,9 @@ Name the hit from one second of it. A phone-friendly music quiz with two games a
 
 **Decks:** USA Hits (382 songs, 1960s to now) and K-pop (158 songs, 2000s to now). Answers are checked automatically. The checker forgives typos, missing "The", featured artists and Korean or English spellings. The host can tap any guess to mark it right or wrong.
 
+## English and Korean
+Tap **EN / 한국어** to switch. Rules and buttons change, and Korean songs and artists show their Korean names. Artist and title guesses typed in Korean count in both decks. The choice is saved in the browser and shared with the other games on the same site. `?lang=ko` or `?lang=en` in the address overrides it, and a first visit follows the phone's language.
+
 ## Two ways to play
 - **One phone:** the phone plays the music, then gets passed round so everyone types their guess in private.
 - **Rooms:** the host taps *Start a room* and shares the 4-letter code or invite link. The host's phone plays the music, so turn it up or connect a speaker. Everyone answers on their own phone at the same time. Phones can be on any mix of wifi and mobile data: room messages go through public MQTT relays over secure websockets (three at once, so one being down doesn't matter), so there's no server to run. The host's phone runs the game, so keep Earworm open on it. Anyone who drops can rejoin, and reloading a tab reconnects automatically. Room traffic passes through those public relays, so treat names and answers as public.
