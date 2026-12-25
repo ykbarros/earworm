@@ -2721,7 +2721,7 @@ function lobbyView() {
     <div class="faint small center">${host ? L("The music plays from your phone. Turn it up!", "음악은 이 폰에서 나와요. 소리를 키우세요!") : L(`The music plays from ${esc(nm(S.hostId))}'s phone.`, `음악은 ${esc(nm(S.hostId))} 님 폰에서 나와요.`)}</div>
     <div class="bottom">
       ${tooMany ? `<div class="err">${L(`${m.name} supports up to ${m.max} players. Remove someone or pick another game.`, `최대 ${m.max}명까지 할 수 있어요. 인원을 줄이거나 다른 게임을 고르세요.`)}</div>` : ""}
-      ${host ? `<button class="cta" data-a="start" ${enough && !tooMany ? "" : "disabled"}>Start ${m.name}</button>`
+      ${host ? `<button class="cta" data-a="start" ${enough && !tooMany ? "" : "disabled"}>${L("Start " + m.name, "시작하기")}</button>`
              : wait(L(`Waiting for ${esc(nm(S.hostId))} to start`, `${esc(nm(S.hostId))} 님이 시작하길 기다리는 중`))}
     </div>
   ${langRow()}
@@ -2966,6 +2966,13 @@ document.addEventListener("compositionstart", () => { Ime.on = true; });
 document.addEventListener("compositionend", () => { Ime.on = false; });
 document.addEventListener("input", () => { Ime.last = Date.now(); }, true);
 document.addEventListener("click", () => Ime.done(), true);
+// Room codes are A to Z. With the keyboard left in Korean, read each Hangul letter as the key it sits on: ㅂㅈㄷㄱ is QWER.
+const HANGUL_KEYS = Object.fromEntries("ㅂQ ㅃQ ㅈW ㅉW ㄷE ㄸE ㄱR ㄲR ㅅT ㅆT ㅛY ㅕU ㅑI ㅐO ㅒO ㅔP ㅖP ㅁA ㄴS ㅇD ㄹF ㅎG ㅗH ㅓJ ㅏK ㅣL ㅋZ ㅌX ㅊC ㅍV ㅠB ㅜN ㅡM ㅘHK ㅙHO ㅚHL ㅝNJ ㅞNP ㅟNL ㅢML ㄳRT ㄵSW ㄶSG ㄺFR ㄻFA ㄼFQ ㄽFT ㄾFX ㄿFV ㅀFG ㅄQT".split(" ").map(x => [x[0], x.slice(1)]));
+const roomCode = s => String(s).replace(/[가-힣]/g, c => {
+  const n = c.charCodeAt(0) - 0xac00;
+  return "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"[Math.floor(n / 588)] + "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"[Math.floor(n % 588 / 28)] + ("ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"[n % 28 - 1] || "");
+}).replace(/[ㄱ-ㅣ]/g, c => HANGUL_KEYS[c] || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+document.addEventListener("compositionend", e => { if (e.target.id === "joincode") { e.target.value = roomCode(e.target.value); U.drafts.joincode = e.target.value; } });
 
 let lastKey = "";
 function render() {
@@ -3089,12 +3096,12 @@ function setClip(i, val) {
 
 document.addEventListener("input", e => {
   const t = e.target; if (!t.id) return;
-  if (t.id === "joincode") t.value = t.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  if (t.id === "joincode" && !(e.isComposing && /[ㄱ-ㅣ가-힣]/.test(t.value))) t.value = roomCode(t.value);
   if (t.id === "g-y") t.value = t.value.replace(/\D/g, "").slice(0, 4);
   U.drafts[t.id] = t.value;
 });
 document.addEventListener("keydown", e => {
-  if (e.key !== "Enter" || !e.target.id || e.isComposing) return;   // that Enter only finishes a Korean syllable
+  if (e.key !== "Enter" || !e.target.id || e.keyCode === 229) return;   // 229: the keyboard used that Enter to finish a syllable. The Done key on phones sends 13 and should submit.
   Ime.done();
   const id = e.target.id;
   if (id === "newname") addName();
@@ -3133,7 +3140,7 @@ function handle(a, v, el) {
     }
     case "createRoom": createRoom(); return;
     case "joinRoom": {
-      const code = String(U.drafts.joincode ?? U.joinCode).toUpperCase(), name = cleanName(U.drafts.joinname ?? U.name);
+      const code = roomCode(U.drafts.joincode ?? U.joinCode), name = cleanName(U.drafts.joinname ?? U.name);
       if (code.length !== 4) { U.err = L("Room codes are 4 letters.", "방 코드는 알파벳 네 글자예요."); render(); return; }
       if (!name) { U.err = L("Enter your name.", "이름을 입력하세요."); render(); return; }
       U.joinCode = code; U.name = name; store.set("earworm-name", name);
