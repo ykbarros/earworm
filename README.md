@@ -8,7 +8,7 @@ Hear a hit, guess the song and the year. A phone-friendly music quiz with two ga
 **Decks:** USA Hits (1,394 songs, 1950s to now) and K-pop (1,102 songs, 1960s to now). Pick one on the home screen, and choose which decades to include in the game's settings. Years are when that version of a song first came out, as a single or on an album. Answers are checked automatically. The checker forgives typos, missing "The", featured artists and Korean or English spellings. The host can tap any guess to mark it right or wrong.
 
 ## English and Korean
-Tap **EN / 한국어** to switch. Rules and buttons change, and Korean songs and artists show their Korean names. Artist and title guesses typed in Korean count in both decks. The choice is saved in the browser and shared with the other games on the same site. `?lang=ko` or `?lang=en` in the address overrides it, and a first visit follows the phone's language.
+Tap **EN / 한국어** to switch. Rules and buttons change, and Korean songs and artists show their Korean names. Artist and title guesses typed in Korean count in both decks. The choice is saved in the browser and shared with the other games on the same site. `?lang=ko` or `?lang=en` in the address overrides it, and a first visit starts in English.
 
 ## Two ways to play
 - **One phone:** the phone plays the music, then gets passed round so everyone types their guess in private.

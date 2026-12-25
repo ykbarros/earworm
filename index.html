@@ -351,7 +351,7 @@ let LANG = (() => {
   const ok = v => v === "ko" || v === "en";
   const q = new URLSearchParams(location.search).get("lang");
   let s = null; try { s = localStorage.getItem("kb.lang"); } catch (e) {}
-  return ok(q) ? q : ok(s) ? s : /^ko/i.test(navigator.language || "") ? "ko" : "en";
+  return ok(q) ? q : ok(s) ? s : "en";
 })();
 const L = (en, ko) => LANG === "ko" ? ko : en;
 const langHooks = [];
