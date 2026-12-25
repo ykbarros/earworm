@@ -1,6 +1,6 @@
 # Earworm
 
-Name the hit from one second of it. A phone-friendly music quiz with two games and two song decks:
+Hear a hit, guess the song and the year. A phone-friendly music quiz with two games and two song decks:
 
 - **Split Second:** hear 1 second of a big hit and type the artist, the song and the year. Not sure? Wait for 2 seconds from a different part of the song, then 3 seconds. You score 1 point for the artist, 1 for the song and 1 for the exact year (½ if you're within 2 years). Points are tripled if you lock in after 1 second and doubled after 2. Works with 2 or more players, or on your own for practice.
 - **Timeline:** hear a hit and slot it into your own timeline of years, before, between or after your cards. If it's in the right spot you keep the card. Name the artist and the song too to earn a ★, which you can spend to skip a song you don't know. First to 5, 8, 10 or 12 cards wins. Play it as **versus** (1 to 8 players), **teams** (4 to 12, one timeline per team) or **co-op** (1 to 12, one shared timeline and 2, 3 or 5 lives). Other options: 12 seconds, 45 seconds or the full song, and a bonus for guessing the exact year (a free card, or a life back in co-op).

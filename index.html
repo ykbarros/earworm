@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Earworm &mdash; Name That Hit</title>
+<title>Earworm</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0d0e16">
-<meta name="description" content="Earworm: name the hit from one second of music. Split Second and Timeline, with USA and K-pop decks, on one phone or with everyone on their own.">
+<meta name="description" content="Earworm: hear a hit, guess the song and the year. Split Second and Timeline, with USA and K-pop decks, on one phone or with everyone on their own.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎧</text></svg>">
 <style>
   :root{
@@ -361,11 +361,11 @@ function setLang(v) {
   LANG = v === "ko" ? "ko" : "en";
   try { localStorage.setItem("kb.lang", LANG); } catch (e) {}
   document.documentElement.lang = LANG;
-  document.title = L("Earworm", "Earworm 1초 듣고 노래 맞히기");
+  document.title = L("Earworm", "Earworm 노래 듣고 제목과 연도 맞히기");
   document.querySelectorAll(".kblang").forEach(el => el.innerHTML = langBtns());
   langHooks.forEach(f => f());
 }
-document.documentElement.lang = LANG; document.title = L("Earworm", "Earworm 1초 듣고 노래 맞히기");
+document.documentElement.lang = LANG; document.title = L("Earworm", "Earworm 노래 듣고 제목과 연도 맞히기");
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-lang]"); if (b) setLang(b.dataset.lang); });
 </script>
 </head>
@@ -4965,7 +4965,7 @@ function homeView() {
   const resumeMode = resumable ? (sv.role === "guest" ? sv.mode : sv.S.mode) : null;
   return `<section class="screen">${langTop()}
     <div class="brand"><h1>Ear<i>worm</i></h1>
-      <div class="ko">${L(`Name the hit from <b>one second</b> of it`, `<b>딱 1초</b> 듣고 노래 맞히기`)}</div></div>
+      <div class="ko">${L(`Hear a hit, guess the <b>song</b> and the <b>year</b>`, `노래 듣고 <b>제목</b>과 <b>연도</b> 맞히기`)}</div></div>
     ${resumable ? `<button class="cta alt" data-a="resume">${L(`Resume ${MODES[resumeMode] ? MODES[resumeMode].name : ""} ${sv.role === "pass" ? "game" : "room"}`, `${sv.role === "pass" ? "하던 게임 이어 하기" : "방으로 돌아가기"} (${MODES[resumeMode] ? MODES[resumeMode].name : ""})`)}<span class="sub">${sv.role === "guest" ? L("Rejoin room ", "방 코드 ") + esc(sv.code) : sv.role === "host" ? L("Reopen your room ", "내 방 다시 열기 ") + esc(sv.S.code) : L("Pick up where you left off", "멈춘 곳부터 다시")}</span></button>` : ""}
     <div class="eyebrow">${L(`Pick your songs`, `노래 고르기`)}</div>
     ${deckPick()}${keyNotice(Object.keys(DECKS))}
